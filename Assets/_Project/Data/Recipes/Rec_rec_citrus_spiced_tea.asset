@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e1f37c7d25803a64caa8f05b5455b2a1, type: 3}
+  m_Name: Rec_rec_citrus_spiced_tea
+  m_EditorClassIdentifier: 
+  id: rec_citrus_spiced_tea
+  displayName: "\u0417\u0438\u043C\u043D\u0438\u0439 \u0446\u0438\u0442\u0440\u0443\u0441\u043E\u0432\u044B\u0439
+    \u0447\u0430\u0439"
+  description: "\u0427\u0451\u0440\u043D\u044B\u0439 \u0447\u0430\u0439 \u0441 \u0430\u043F\u0435\u043B\u044C\u0441\u0438\u043D\u043E\u0432\u043E\u0439
+    \u0446\u0435\u0434\u0440\u043E\u0439 \u0438 \u043A\u043E\u0440\u0438\u0446\u0435\u0439."
+  requiredBase: {fileID: 11400000, guid: ab6640dcd36f61840bd69faaecff546f, type: 2}
+  requiredLiquid: {fileID: 11400000, guid: 37445b192bd22f24aa764e50752cd965, type: 2}
+  requiresIce: 0
+  requiredAddIns:
+  - {fileID: 11400000, guid: 996fa88b7c0b2b6489f0ef2eaba30907, type: 2}
+  - {fileID: 11400000, guid: c1eded21c5d11284c8c197716cb3b371, type: 2}
+  basePrice: 170
+  cupSprite: {fileID: 0}

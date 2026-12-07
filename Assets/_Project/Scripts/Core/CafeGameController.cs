@@ -103,7 +103,7 @@ namespace NightPlatform.Core
             _scheduler = new TrainAndQueueScheduler();
             _wallet = new WalletService();
             _reputation = new ReputationService();
-            _shopService = new ShopService(allIngredients, allUpgrades);
+            _shopService = new ShopService(_wallet, allIngredients, allUpgrades);
             _recipeBook = new RecipeBookService();
             _storyService = new StoryProgressionService();
             _fallbackRng = new System.Random();
@@ -233,7 +233,7 @@ namespace NightPlatform.Core
                 _saveData.unlockedUpgradeIds,
                 _saveData.storyRewardIds);
             _recipeBook.LoadDiscovered(_saveData.discoveredRecipeIds);
-            _storyService.LoadStages(_saveData.characterStoryStages);
+            _storyService.LoadStages(_saveData.GetStoryStagesDictionary());
 
             if (audioController != null)
             {
@@ -277,7 +277,7 @@ namespace NightPlatform.Core
             _saveData.unlockedUpgradeIds = new List<string>(_shopService.GetUnlockedUpgradeIds());
             _saveData.storyRewardIds = new List<string>(_shopService.GetStoryRewardIds());
             _saveData.discoveredRecipeIds = new List<string>(_recipeBook.DiscoveredIds);
-            _saveData.characterStoryStages = _storyService.ExportStages();
+            _saveData.SetStoryStages(_storyService.ExportStages());
 
             SaveSystem.Save(_saveData, SaveSystem.DefaultSavePath);
         }
@@ -363,7 +363,18 @@ namespace NightPlatform.Core
 
             _phase = GamePhase.ShiftRunning;
             _scheduler.Clock.ClearPauses();
-            _scheduler.StartNight(_currentNightConfig, genericCustomers);
+            _scheduler.StartNight(
+                _currentNightConfig,
+                genericCustomers,
+                _shopService,
+                allRecipes,
+                storyOrderResolver: c => _storyService.GetCurrentStageData(c)?.scriptedOrder,
+                storyPatienceResolver: c =>
+                {
+                    var st = _storyService.GetCurrentStageData(c);
+                    return (st != null && st.usePatienceOverride) ? (PatienceType?)st.stagePatienceOverride : null;
+                },
+                rng: _fallbackRng);
 
             if (hudView != null)
                 hudView.SetShopButtonInteractable(true);
@@ -630,7 +641,7 @@ namespace NightPlatform.Core
             int discoveryBonus = 0;
             if (matched != null && _recipeBook.TryDiscover(matched))
             {
-                discoveryBonus = _recipeBook.DiscoveryBonusCoins;
+                discoveryBonus = RecipeBookService.DiscoveryBonusCoins;
                 _nightDiscoveryBonusCoins += discoveryBonus;
                 _nightNewRecipes.Add(matched.displayName);
             }
@@ -857,7 +868,7 @@ namespace NightPlatform.Core
         {
             if (upgrade == null || upgrade.isStoryOnly) return;
 
-            bool purchased = _shopService.TryPurchase(upgrade, _wallet);
+            bool purchased = _shopService.TryPurchase(upgrade);
             if (!purchased) return;
 
             if (audioController != null) audioController.PlayCoin();
@@ -914,7 +925,7 @@ namespace NightPlatform.Core
         {
             if (_saveData.settings == null)
                 _saveData.settings = new SaveSettings();
-            _saveData.settings.simplifiedBrewing = enabled;
+            _saveData.settings.simplifiedBrewMode = enabled;
             PersistSaveState();
 
             if (craftStationView != null)
@@ -1053,7 +1064,7 @@ namespace NightPlatform.Core
 
         private bool IsSimplifiedBrewing()
         {
-            return _saveData != null && _saveData.settings != null && _saveData.settings.simplifiedBrewing;
+            return _saveData != null && _saveData.settings != null && _saveData.settings.simplifiedBrewMode;
         }
 
         private static string BuildPrepForecastText(NightConfigSO cfg)

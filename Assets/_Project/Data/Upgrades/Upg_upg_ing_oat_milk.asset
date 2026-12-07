@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3113ce86e7e9f2349afaf3cd28ef5676, type: 3}
+  m_Name: Upg_upg_ing_oat_milk
+  m_EditorClassIdentifier: 
+  id: upg_ing_oat_milk
+  displayName: "\u041E\u0432\u0441\u044F\u043D\u043E\u0435 \u043C\u043E\u043B\u043E\u043A\u043E"
+  description: "\u041E\u0442\u043A\u0440\u044B\u0432\u0430\u0435\u0442 \u043D\u0435\u0436\u043D\u043E\u0435
+    \u0440\u0430\u0441\u0442\u0438\u0442\u0435\u043B\u044C\u043D\u043E\u0435 \u043C\u043E\u043B\u043E\u043A\u043E."
+  type: 0
+  cost: 160
+  targetId: liq_oat_milk
+  icon: {fileID: 0}
+  tipBonusPercent: 0
+  brewSweetSpotBonus: 0
+  isStoryOnly: 0

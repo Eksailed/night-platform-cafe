@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e1f37c7d25803a64caa8f05b5455b2a1, type: 3}
+  m_Name: Rec_rec_creamy_cocoa
+  m_EditorClassIdentifier: 
+  id: rec_creamy_cocoa
+  displayName: "\u0421\u043B\u0438\u0432\u043E\u0447\u043D\u043E\u0435 \u043A\u0430\u0440\u0430\u043C\u0435\u043B\u044C\u043D\u043E\u0435
+    \u043A\u0430\u043A\u0430\u043E"
+  description: "\u0414\u0435\u0441\u0435\u0440\u0442\u043D\u043E\u0435 \u043A\u0430\u043A\u0430\u043E
+    \u043D\u0430 \u0441\u043B\u0438\u0432\u043A\u0430\u0445 \u0441 \u043A\u0430\u0440\u0430\u043C\u0435\u043B\u044C\u044E."
+  requiredBase: {fileID: 11400000, guid: cdc90407460e22240bda0651b9bd58a1, type: 2}
+  requiredLiquid: {fileID: 11400000, guid: da8102a30d085124c86d2c4af6b77f89, type: 2}
+  requiresIce: 0
+  requiredAddIns:
+  - {fileID: 11400000, guid: bf72817eebbf64b48ae89d983e95aa40, type: 2}
+  basePrice: 195
+  cupSprite: {fileID: 0}

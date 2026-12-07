@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3113ce86e7e9f2349afaf3cd28ef5676, type: 3}
+  m_Name: Upg_equip_pastry_case
+  m_EditorClassIdentifier: 
+  id: equip_pastry_case
+  displayName: "\u0412\u0438\u0442\u0440\u0438\u043D\u0430 \u0441 \u0432\u044B\u043F\u0435\u0447\u043A\u043E\u0439"
+  description: "\u041E\u0442\u043A\u0440\u044B\u0432\u0430\u0435\u0442 \u043A\u0440\u0443\u0430\u0441\u0441\u0430\u043D,
+    \u0431\u0443\u043B\u043E\u0447\u043A\u0443 \u0441 \u043A\u043E\u0440\u0438\u0446\u0435\u0439
+    \u0438 \u043B\u0438\u043C\u043E\u043D\u043D\u044B\u0439 \u043A\u0435\u043A\u0441
+    (+\u0431\u043E\u043D\u0443\u0441 \u043A \u0447\u0435\u043A\u0443)."
+  type: 1
+  cost: 320
+  targetId: pastry_case
+  icon: {fileID: 0}
+  tipBonusPercent: 0.05
+  brewSweetSpotBonus: 0
+  isStoryOnly: 0

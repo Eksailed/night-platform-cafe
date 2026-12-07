@@ -51,10 +51,10 @@ namespace NightPlatform.UI
 
             if (simplifiedBrewToggle != null)
             {
-                simplifiedBrewToggle.isOn = _loadedSave.settings.simplifiedBrewing;
+                simplifiedBrewToggle.isOn = _loadedSave.settings.simplifiedBrewMode;
                 simplifiedBrewToggle.onValueChanged.AddListener(val =>
                 {
-                    _loadedSave.settings.simplifiedBrewing = val;
+                    _loadedSave.settings.simplifiedBrewMode = val;
                     if (hasExistingSave)
                         SaveSystem.Save(_loadedSave, SaveSystem.DefaultSavePath);
                 });
@@ -97,7 +97,7 @@ namespace NightPlatform.UI
             SaveData fresh = SaveSystem.LoadOrDefault(SaveSystem.DefaultSavePath);
             if (fresh.settings == null)
                 fresh.settings = new SaveSettings();
-            fresh.settings.simplifiedBrewing = simplified;
+            fresh.settings.simplifiedBrewMode = simplified;
             fresh.settings.masterVolume = masterVol;
             SaveSystem.Save(fresh, SaveSystem.DefaultSavePath);
 

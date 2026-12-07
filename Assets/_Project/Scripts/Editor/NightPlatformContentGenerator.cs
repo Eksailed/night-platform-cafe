@@ -859,7 +859,7 @@ namespace NightPlatform.Editor
             // Equipment
             Add("equip_grinder_mk2", "Кофемолка Mk2", "Расширяет золотую зону пролива эспрессо.", UpgradeType.Equipment, 260, "grinder_mk2", 0f, 0.14f);
             Add("equip_steamer_mk2", "Паровик Mk2", "Делает пенку ровнее и добавляет комфорт в проливе.", UpgradeType.Equipment, 240, "steamer_mk2", 0.04f, 0.08f);
-            Add("equip_pastry_case", "Витрина с выпечкой", "Открывает круассан, булочку с корицей и лимонный кекс (+бонус к чеку).", UpgradeType.Equipment, 320, "pastry", 0.05f, 0f);
+            Add("equip_pastry_case", "Витрина с выпечкой", "Открывает круассан, булочку с корицей и лимонный кекс (+бонус к чеку).", UpgradeType.Equipment, 320, "pastry_case", 0.05f, 0f);
             Add("equip_vinyl_player", "Виниловый проигрыватель", "Появляется на стойке и наполняет зал тёплым звуком.", UpgradeType.Equipment, 280, "vinyl_player", 0.05f, 0f);
 
             // Purchasable Decor
