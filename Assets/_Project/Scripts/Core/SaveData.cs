@@ -1,0 +1,140 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace NightPlatform.Core
+{
+    [Serializable]
+    public struct StringIntPair
+    {
+        public string key;
+        public int value;
+
+        public StringIntPair(string key, int value)
+        {
+            this.key = key;
+            this.value = value;
+        }
+    }
+
+    [Serializable]
+    public class SaveSettings
+    {
+        public float masterVolume = 0.85f;
+        public float musicVolume = 0.7f;
+        public float ambientVolume = 0.8f;
+        public float sfxVolume = 0.85f;
+        public bool simplifiedBrewMode = false;
+    }
+
+    [Serializable]
+    public class SaveData
+    {
+        public const int CurrentVersion = 1;
+        public const int DefaultMoney = 250;
+        public const float DefaultReputation = 4.0f;
+        public const string DefaultVinylId = "vinyl_default";
+
+        public int saveVersion = CurrentVersion;
+        public int currentNight = 1;
+        public int money = DefaultMoney;
+        public float reputation = DefaultReputation;
+        public List<string> unlockedIngredientIds = new List<string>();
+        public List<string> unlockedUpgradeIds = new List<string>();
+        public List<string> storyRewardIds = new List<string>();
+        public List<string> discoveredRecipeIds = new List<string>();
+        public List<StringIntPair> characterStoryStages = new List<StringIntPair>();
+        public string selectedVinylId = DefaultVinylId;
+        public SaveSettings settings = new SaveSettings();
+
+        public static SaveData CreateDefault()
+        {
+            var data = new SaveData();
+            data.EnsureInitialized();
+            return data;
+        }
+
+        public void EnsureInitialized()
+        {
+            if (saveVersion <= 0)
+            {
+                saveVersion = CurrentVersion;
+            }
+
+            if (currentNight < 1)
+            {
+                currentNight = 1;
+            }
+
+            if (money < 0)
+            {
+                money = 0;
+            }
+
+            if (float.IsNaN(reputation) || float.IsInfinity(reputation) || reputation <= 0f)
+            {
+                reputation = DefaultReputation;
+            }
+            else
+            {
+                reputation = Mathf.Clamp(reputation, 1.0f, 5.0f);
+            }
+
+            unlockedIngredientIds ??= new List<string>();
+            unlockedUpgradeIds ??= new List<string>();
+            storyRewardIds ??= new List<string>();
+            discoveredRecipeIds ??= new List<string>();
+            characterStoryStages ??= new List<StringIntPair>();
+
+            if (string.IsNullOrEmpty(selectedVinylId))
+            {
+                selectedVinylId = DefaultVinylId;
+            }
+
+            settings ??= new SaveSettings();
+            settings.masterVolume = Mathf.Clamp01(settings.masterVolume);
+            settings.musicVolume = Mathf.Clamp01(settings.musicVolume);
+            settings.ambientVolume = Mathf.Clamp01(settings.ambientVolume);
+            settings.sfxVolume = Mathf.Clamp01(settings.sfxVolume);
+        }
+
+        public Dictionary<string, int> GetStoryStagesDictionary()
+        {
+            var result = new Dictionary<string, int>(StringComparer.Ordinal);
+            if (characterStoryStages == null)
+            {
+                return result;
+            }
+
+            for (int i = 0; i < characterStoryStages.Count; i++)
+            {
+                var pair = characterStoryStages[i];
+                if (!string.IsNullOrEmpty(pair.key))
+                {
+                    result[pair.key] = Mathf.Max(0, pair.value);
+                }
+            }
+
+            return result;
+        }
+
+        public void SetStoryStages(IDictionary<string, int> stages)
+        {
+            characterStoryStages ??= new List<StringIntPair>();
+            characterStoryStages.Clear();
+
+            if (stages == null)
+            {
+                return;
+            }
+
+            foreach (var kvp in stages)
+            {
+                if (!string.IsNullOrEmpty(kvp.Key))
+                {
+                    characterStoryStages.Add(new StringIntPair(kvp.Key, Mathf.Max(0, kvp.Value)));
+                }
+            }
+        }
+    }
+}
