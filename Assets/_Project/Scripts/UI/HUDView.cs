@@ -17,6 +17,14 @@ namespace NightPlatform.UI
         [SerializeField] private GameObject queueBadgeRoot;
         [SerializeField] private Text eventBannerText;
 
+        [Header("Brass & Wood Visuals (Optional)")]
+        [SerializeField] private SplitFlapClockView splitFlapClock;
+        [SerializeField] private Image weatherIconImage;
+        [SerializeField] private Sprite clearIcon;
+        [SerializeField] private Sprite rainIcon;
+        [SerializeField] private Sprite fogIcon;
+        [SerializeField] private Sprite snowIcon;
+
         [Header("Action Buttons")]
         [SerializeField] private Button recipeBookButton;
         [SerializeField] private Button shopButton;
@@ -38,8 +46,11 @@ namespace NightPlatform.UI
 
         public void SetClock(string formattedTime)
         {
+            string resolved = string.IsNullOrEmpty(formattedTime) ? "22:00" : formattedTime;
             if (clockText != null)
-                clockText.text = string.IsNullOrEmpty(formattedTime) ? "22:00" : formattedTime;
+                clockText.text = resolved;
+            if (splitFlapClock != null)
+                splitFlapClock.SetTime(resolved);
         }
 
         public void SetNight(int nightNumber, bool isEndless, string nightTitle = null)
@@ -61,6 +72,26 @@ namespace NightPlatform.UI
         {
             if (weatherText != null)
                 weatherText.text = FormatWeather(weather);
+
+            if (weatherIconImage != null)
+            {
+                Sprite icon = ResolveWeatherIcon(weather);
+                weatherIconImage.sprite = icon;
+                weatherIconImage.preserveAspect = true;
+                weatherIconImage.enabled = icon != null;
+            }
+        }
+
+        private Sprite ResolveWeatherIcon(WeatherType weather)
+        {
+            switch (weather)
+            {
+                case WeatherType.Clear: return clearIcon;
+                case WeatherType.Rain: return rainIcon;
+                case WeatherType.Fog: return fogIcon;
+                case WeatherType.Snowstorm: return snowIcon;
+                default: return clearIcon;
+            }
         }
 
         public void SetEvent(NightEventType eventType)

@@ -19,6 +19,9 @@ namespace NightPlatform.UI
         [Header("Patience Bar (hidden for Relaxed)")]
         [SerializeField] private GameObject patienceBarRoot;
         [SerializeField] private Image patienceBarFill;
+        [SerializeField] private GameObject relaxedEmblemRoot;
+        [SerializeField] private Image patienceClockIcon;
+        [SerializeField] private Color ticketInkColor = new Color(0.20f, 0.14f, 0.09f, 1f);
 
         [Header("Speech Bubble")]
         [SerializeField] private GameObject speechBubbleRoot;
@@ -34,9 +37,16 @@ namespace NightPlatform.UI
         [Header("Polish Animation")]
         [SerializeField] private GuestSlideAnimator slideAnimator;
 
-        private static readonly Color WarmFullColor = new Color(0.92f, 0.72f, 0.34f, 1f);
-        private static readonly Color WarmMidColor = new Color(0.92f, 0.56f, 0.28f, 1f);
-        private static readonly Color WarmLowColor = new Color(0.86f, 0.38f, 0.32f, 1f);
+        private static readonly Color WarmFullColor = new Color(0.92f, 0.72f, 0.28f, 1f);
+        private static readonly Color WarmMidColor = new Color(0.92f, 0.52f, 0.20f, 1f);
+        private static readonly Color WarmLowColor = new Color(0.84f, 0.24f, 0.22f, 1f);
+        private static readonly Color WarmLowPulseHighlight = new Color(0.98f, 0.36f, 0.28f, 1f);
+
+        private bool _isLowPatience;
+        private float _lowPatiencePulsePhase;
+        private Color _basePatienceColor = WarmFullColor;
+
+        public Color TicketInkColor => ticketInkColor;
 
         public event Action OnDialogueAdvanceClicked;
 
@@ -46,6 +56,36 @@ namespace NightPlatform.UI
                 dialogueAdvanceButton.onClick.AddListener(() => OnDialogueAdvanceClicked?.Invoke());
         }
 
+        private void Update()
+        {
+            if (!_isLowPatience)
+                return;
+
+            float dt = Time.deltaTime;
+            if (dt <= 0f)
+                return;
+
+            _lowPatiencePulsePhase += dt * 6.5f;
+            float pulse = 0.5f + 0.5f * Mathf.Sin(_lowPatiencePulsePhase);
+
+            if (patienceBarFill != null)
+            {
+                patienceBarFill.color = Color.Lerp(_basePatienceColor, WarmLowPulseHighlight, pulse * 0.65f);
+                if (patienceClockIcon == null && patienceBarFill.fillMethod == Image.FillMethod.Radial360)
+                {
+                    float scale = 1f + pulse * 0.06f;
+                    patienceBarFill.rectTransform.localScale = new Vector3(scale, scale, 1f);
+                }
+            }
+
+            if (patienceClockIcon != null)
+            {
+                float scale = 1f + pulse * 0.08f;
+                patienceClockIcon.rectTransform.localScale = new Vector3(scale, scale, 1f);
+                patienceClockIcon.color = Color.Lerp(ticketInkColor, WarmLowColor, 0.55f + pulse * 0.45f);
+            }
+        }
+
         public void ShowEmptyCounter(string idleMessage = "За окном мерцают огни перрона… ждём следующий поезд.")
         {
             if (slideAnimator != null && guestRoot != null && guestRoot.activeSelf)
@@ -53,8 +93,10 @@ namespace NightPlatform.UI
             if (guestRoot != null) guestRoot.SetActive(false);
             if (speechBubbleRoot != null) speechBubbleRoot.SetActive(false);
             if (patienceBarRoot != null) patienceBarRoot.SetActive(false);
+            if (relaxedEmblemRoot != null) relaxedEmblemRoot.SetActive(false);
             if (idleBannerRoot != null) idleBannerRoot.SetActive(true);
             if (idleBannerText != null) idleBannerText.text = idleMessage;
+            ResetLowPatiencePulse();
         }
 
         public void ShowGuest(
@@ -80,8 +122,13 @@ namespace NightPlatform.UI
             if (patienceBadgeText != null)
                 patienceBadgeText.text = FormatPatienceLabel(patience);
 
+            bool isRelaxed = patience == PatienceType.Relaxed;
             if (patienceBarRoot != null)
-                patienceBarRoot.SetActive(patience != PatienceType.Relaxed);
+                patienceBarRoot.SetActive(!isRelaxed);
+            if (relaxedEmblemRoot != null)
+                relaxedEmblemRoot.SetActive(isRelaxed);
+
+            ResetLowPatiencePulse();
 
             UpdateDialogueLine(speechLine, mood, customer, hintSummary, showTapToContinue);
         }
@@ -120,21 +167,90 @@ namespace NightPlatform.UI
 
         public void UpdatePatience(PatienceType patienceType, bool hasTimer, float remainingNormalized)
         {
-            if (patienceBarRoot == null) return;
+            bool isRelaxed = patienceType == PatienceType.Relaxed;
+            bool shouldShowBar = !isRelaxed && hasTimer;
 
-            bool shouldShow = patienceType != PatienceType.Relaxed && hasTimer;
-            patienceBarRoot.SetActive(shouldShow);
+            if (relaxedEmblemRoot != null)
+                relaxedEmblemRoot.SetActive(isRelaxed);
 
-            if (!shouldShow || patienceBarFill == null) return;
+            if (patienceBarRoot != null)
+                patienceBarRoot.SetActive(shouldShowBar);
+
+            if (!shouldShowBar)
+            {
+                ResetLowPatiencePulse();
+                return;
+            }
 
             float clamped = Mathf.Clamp01(remainingNormalized);
-            patienceBarFill.fillAmount = clamped;
+            Color targetColor;
             if (clamped >= 0.5f)
-                patienceBarFill.color = WarmFullColor;
+            {
+                float t = (clamped - 0.5f) / 0.5f;
+                targetColor = Color.Lerp(WarmMidColor, WarmFullColor, t);
+            }
             else if (clamped >= 0.25f)
-                patienceBarFill.color = WarmMidColor;
+            {
+                float t = (clamped - 0.25f) / 0.25f;
+                targetColor = Color.Lerp(WarmLowColor, WarmMidColor, t);
+            }
             else
-                patienceBarFill.color = WarmLowColor;
+            {
+                targetColor = WarmLowColor;
+            }
+
+            _basePatienceColor = targetColor;
+            bool lowNow = clamped < 0.25f;
+
+            if (patienceBarFill != null)
+            {
+                if (patienceBarFill.type != Image.Type.Filled)
+                {
+                    patienceBarFill.type = Image.Type.Filled;
+                    patienceBarFill.fillMethod = Image.FillMethod.Horizontal;
+                }
+
+                patienceBarFill.fillAmount = clamped;
+                if (!lowNow)
+                    patienceBarFill.color = targetColor;
+            }
+
+            if (lowNow)
+            {
+                if (!_isLowPatience)
+                {
+                    _isLowPatience = true;
+                    _lowPatiencePulsePhase = 0f;
+                    if (patienceBarFill != null)
+                        patienceBarFill.color = targetColor;
+                }
+            }
+            else
+            {
+                ResetLowPatiencePulse();
+                if (patienceClockIcon != null)
+                {
+                    float urgency = clamped < 0.5f ? (1f - ((clamped - 0.25f) / 0.25f)) * 0.55f : 0f;
+                    patienceClockIcon.color = Color.Lerp(ticketInkColor, WarmMidColor, urgency);
+                }
+            }
+        }
+
+        private void ResetLowPatiencePulse()
+        {
+            _isLowPatience = false;
+            _lowPatiencePulsePhase = 0f;
+
+            if (patienceClockIcon != null)
+            {
+                patienceClockIcon.rectTransform.localScale = Vector3.one;
+                patienceClockIcon.color = ticketInkColor;
+            }
+
+            if (patienceBarFill != null && patienceBarFill.fillMethod == Image.FillMethod.Radial360)
+            {
+                patienceBarFill.rectTransform.localScale = Vector3.one;
+            }
         }
 
         private void ApplyPortrait(CustomerSO customer, CustomerMood mood)
