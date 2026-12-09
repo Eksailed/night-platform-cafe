@@ -47,6 +47,8 @@ namespace NightPlatform.Core
         [SerializeField] private DawnSummaryView dawnSummaryView;
         [SerializeField] private NightAtmosphereView atmosphereView;
         [SerializeField] private AudioAtmosphereController audioController;
+        [SerializeField] private FloatingFeedbackView floatingFeedbackView;
+        [SerializeField] private FirstNightTutorialOverlay tutorialOverlay;
 
         [Header("Pause Menu Overlay")]
         [SerializeField] private GameObject pauseOverlayRoot;
@@ -394,6 +396,9 @@ namespace NightPlatform.Core
                     : "Смена открыта. За окном шумит ночной перрон — ждём гостей.";
                 customerCounterView.ShowEmptyCounter(welcome);
             }
+
+            if (tutorialOverlay != null)
+                tutorialOverlay.BeginIfFirstNight(Mathf.Max(1, _saveData.currentNight));
         }
 
         private void HandleGuestArrived(ActiveGuestTicket ticket)
@@ -539,6 +544,9 @@ namespace NightPlatform.Core
             if (audioController != null)
                 audioController.PlayPour(ingredient.pourSfx);
 
+            if (ingredient.category == IngredientCategory.Base && tutorialOverlay != null)
+                tutorialOverlay.NotifyBaseAdded();
+
             // Auto-mark foam perfect if simplified mode and milk foam was added
             if (ingredient.id == "liq_foam" && IsSimplifiedBrewing())
                 _cup.SetFoamQuality(true);
@@ -582,6 +590,8 @@ namespace NightPlatform.Core
                 _cup.SetBrewQuality(perfect);
                 if (_cup.Liquid != null && _cup.Liquid.id == "liq_foam")
                     _cup.SetFoamQuality(true);
+                if (tutorialOverlay != null)
+                    tutorialOverlay.NotifyBrewCompleted();
             }
 
             if (craftStationView != null)
@@ -600,6 +610,9 @@ namespace NightPlatform.Core
             _cup.SetBrewQuality(perfect);
             if (_cup.Liquid != null && _cup.Liquid.id == "liq_foam")
                 _cup.SetFoamQuality(perfect);
+
+            if (tutorialOverlay != null)
+                tutorialOverlay.NotifyBrewCompleted();
 
             if (craftStationView != null)
             {
@@ -660,7 +673,20 @@ namespace NightPlatform.Core
                 : Mathf.RoundToInt(subtotal * Mathf.Max(0f, totalTipMultiplier));
 
             _wallet.Add(subtotal + tips + discoveryBonus);
+            float prevStars = _reputation.Stars;
             _reputation.ApplyServeResult(eval.Tier);
+            float starDelta = _reputation.Stars - prevStars;
+
+            if (tutorialOverlay != null)
+                tutorialOverlay.NotifyDrinkServed();
+            if (floatingFeedbackView != null)
+            {
+                floatingFeedbackView.ShowServeReward(subtotal + tips, starDelta, eval.Tier == SatisfactionTier.Ideal);
+                if (discoveryBonus > 0 && matched != null)
+                    floatingFeedbackView.ShowRecipeDiscovered(matched.displayName);
+            }
+            if (customerCounterView != null)
+                customerCounterView.PlayGuestReaction(eval.Tier);
 
             _nightGuestsServed++;
             _nightRevenueCoins += subtotal;
@@ -935,6 +961,7 @@ namespace NightPlatform.Core
         private void HandleCatPetted()
         {
             if (audioController != null) audioController.PlayCatPurr();
+            if (floatingFeedbackView != null) floatingFeedbackView.ShowCatPurr();
         }
 
         private void RefreshLiveShiftHud()

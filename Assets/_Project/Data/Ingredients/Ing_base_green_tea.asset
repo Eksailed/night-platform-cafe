@@ -25,4 +25,4 @@ MonoBehaviour:
   icon: {fileID: 0}
   unlockCost: 130
   isUnlockedByDefault: 0
-  pourSfx: {fileID: 0}
+  pourSfx: {fileID: 8300000, guid: c59b4a35e22ed574eb94d958f8635b40, type: 3}

@@ -94,6 +94,7 @@ namespace NightPlatform.Editor
                 new EditorBuildSettingsScene(cafeScenePath, true)
             };
 
+            NightPlatformBuildTools.ConfigurePlayerSettings();
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
         }
@@ -208,6 +209,7 @@ namespace NightPlatform.Editor
         private static Dictionary<string, IngredientSO> GenerateIngredients()
         {
             var map = new Dictionary<string, IngredientSO>();
+            AudioClip defaultPour = AssetDatabase.LoadAssetAtPath<AudioClip>(ProjectRoot + "/Audio/SFX/sfx_pour.wav");
 
             void Add(string id, string name, IngredientCategory cat, FlavorProfile flavor, Color col, int cost, bool starter)
             {
@@ -220,6 +222,7 @@ namespace NightPlatform.Editor
                 asset.layerColor = col;
                 asset.unlockCost = cost;
                 asset.isUnlockedByDefault = starter;
+                if (defaultPour != null) asset.pourSfx = defaultPour;
                 EditorUtility.SetDirty(asset);
                 map[id] = asset;
             }
@@ -971,6 +974,8 @@ namespace NightPlatform.Editor
         private static void BuildMainMenuScene(string scenePath, Dictionary<string, Sprite> artSprites)
         {
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            artSprites = ImportAndLoadGeneratedArt();
+            _whiteSprite = AssetDatabase.LoadAssetAtPath<Sprite>(WhiteSpritePath);
 
             // Camera
             var camGo = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener));
@@ -1089,6 +1094,18 @@ namespace NightPlatform.Editor
         {
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
+            // Reload all ScriptableObject catalogs from AssetDatabase AFTER NewScene(Single)
+            // so Unity never serializes unloaded in-memory references as {fileID: 0}.
+            allIngredients = LoadAssetsOfType<IngredientSO>(IngredientsDir, (a, b) => string.CompareOrdinal(a.id, b.id));
+            allRecipes = LoadAssetsOfType<RecipeSO>(RecipesDir, (a, b) => string.CompareOrdinal(a.id, b.id));
+            var reloadedCustomers = LoadAssetsOfType<CustomerSO>(CustomersDir, (a, b) => string.CompareOrdinal(a.id, b.id));
+            storyCustomers = reloadedCustomers.FindAll(c => c != null && c.isStoryCharacter);
+            genericCustomers = reloadedCustomers.FindAll(c => c != null && !c.isStoryCharacter);
+            allUpgrades = LoadAssetsOfType<UpgradeSO>(UpgradesDir, (a, b) => string.CompareOrdinal(a.id, b.id));
+            curatedNights = LoadAssetsOfType<NightConfigSO>(NightsDir, (a, b) => a.nightNumber.CompareTo(b.nightNumber));
+            artSprites = ImportAndLoadGeneratedArt();
+            _whiteSprite = AssetDatabase.LoadAssetAtPath<Sprite>(WhiteSpritePath);
+
             // 1. Camera
             var camGo = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener));
             camGo.tag = "MainCamera";
@@ -1112,7 +1129,7 @@ namespace NightPlatform.Editor
             var rainPs = CreateWeatherParticles(fxRoot.transform, "RainParticles", true);
             var snowPs = CreateWeatherParticles(fxRoot.transform, "SnowParticles", false);
 
-            // 4. Audio Controller
+            // 4. Audio Controller (wired with all 15 procedural WAV assets)
             var audioGo = new GameObject("AudioAtmosphereController", typeof(AudioAtmosphereController));
             var musicSrc = CreateAudioSource(audioGo.transform, "MusicSource", true);
             var ambientSrc = CreateAudioSource(audioGo.transform, "WeatherAmbientSource", true);
@@ -1122,6 +1139,21 @@ namespace NightPlatform.Editor
             audioSo.FindProperty("musicSource").objectReferenceValue = musicSrc;
             audioSo.FindProperty("weatherAmbientSource").objectReferenceValue = ambientSrc;
             audioSo.FindProperty("sfxSource").objectReferenceValue = sfxSrc;
+            audioSo.FindProperty("defaultLoFiTrack").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(ProjectRoot + "/Audio/Music/vinyl_default.wav");
+            audioSo.FindProperty("ilyaVinylTrack").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(ProjectRoot + "/Audio/Music/vinyl_ilya.wav");
+            audioSo.FindProperty("midnightJazzTrack").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(ProjectRoot + "/Audio/Music/vinyl_midnight_jazz.wav");
+            audioSo.FindProperty("rainLoopClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(ProjectRoot + "/Audio/Ambient/amb_rain.wav");
+            audioSo.FindProperty("snowLoopClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(ProjectRoot + "/Audio/Ambient/amb_snow.wav");
+            audioSo.FindProperty("stationAmbientClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(ProjectRoot + "/Audio/Ambient/amb_clear.wav");
+            audioSo.FindProperty("trainPassSfx").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(ProjectRoot + "/Audio/Ambient/amb_train_pass.wav");
+            audioSo.FindProperty("pourSfx").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(ProjectRoot + "/Audio/SFX/sfx_pour.wav");
+            audioSo.FindProperty("brewSteamSfx").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(ProjectRoot + "/Audio/SFX/sfx_brew_steam.wav");
+            audioSo.FindProperty("serveIdealSfx").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(ProjectRoot + "/Audio/SFX/sfx_serve_ideal.wav");
+            audioSo.FindProperty("serveStandardSfx").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(ProjectRoot + "/Audio/SFX/sfx_serve_good.wav");
+            audioSo.FindProperty("serveMismatchSfx").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(ProjectRoot + "/Audio/SFX/sfx_serve_mismatch.wav");
+            audioSo.FindProperty("catPurrSfx").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(ProjectRoot + "/Audio/SFX/sfx_cat_purr.wav");
+            audioSo.FindProperty("coinSfx").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(ProjectRoot + "/Audio/SFX/sfx_coin.wav");
+            audioSo.FindProperty("uiClickSfx").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(ProjectRoot + "/Audio/SFX/sfx_ui_click.wav");
             audioSo.ApplyModifiedPropertiesWithoutUndo();
 
             // 5. EventSystem
@@ -1241,6 +1273,8 @@ namespace NightPlatform.Editor
             HUDView hudView = BuildHudPanel(safeGo.transform);
             CustomerCounterView counterView = BuildCustomerCounterArea(safeGo.transform);
             CraftStationView craftView = BuildCraftStationPanel(safeGo.transform);
+            FloatingFeedbackView floatingFeedback = BuildFloatingFeedbackLayer(safeGo.transform);
+            FirstNightTutorialOverlay tutorialOverlay = BuildFirstNightTutorialBanner(safeGo.transform);
             ShopOverlayView shopView = BuildShopOverlay(safeGo.transform);
             RecipeBookOverlayView recipeBookView = BuildRecipeBookOverlay(safeGo.transform);
             DawnSummaryView dawnView = BuildDawnSummaryOverlay(safeGo.transform);
@@ -1266,6 +1300,8 @@ namespace NightPlatform.Editor
             gSo.FindProperty("dawnSummaryView").objectReferenceValue = dawnView;
             gSo.FindProperty("atmosphereView").objectReferenceValue = atmosView;
             gSo.FindProperty("audioController").objectReferenceValue = audioCtrl;
+            gSo.FindProperty("floatingFeedbackView").objectReferenceValue = floatingFeedback;
+            gSo.FindProperty("tutorialOverlay").objectReferenceValue = tutorialOverlay;
             gSo.FindProperty("pauseOverlayRoot").objectReferenceValue = pauseRoot;
             gSo.FindProperty("resumeButton").objectReferenceValue = resumeBtn;
             gSo.FindProperty("mainMenuButton").objectReferenceValue = mainMenuBtn;
@@ -1357,10 +1393,16 @@ namespace NightPlatform.Editor
             var idleTxt = CreateText(idleBanner.transform, "IdleText", "Ждём ночных пассажиров…", 26, FontStyle.Italic, ColCream, TextAnchor.MiddleCenter);
             StretchFull(idleTxt.rectTransform, 24f);
 
-            // Guest Portrait Card (left)
-            var guestRoot = new GameObject("GuestRoot", typeof(RectTransform));
+            // Guest Portrait Card (left) + GuestSlideAnimator
+            var guestRoot = new GameObject("GuestRoot", typeof(RectTransform), typeof(CanvasGroup), typeof(GuestSlideAnimator));
             guestRoot.transform.SetParent(area.transform, false);
             var guestRt = guestRoot.GetComponent<RectTransform>();
+            var guestCg = guestRoot.GetComponent<CanvasGroup>();
+            var guestSlideAnim = guestRoot.GetComponent<GuestSlideAnimator>();
+            var slideSo = new SerializedObject(guestSlideAnim);
+            slideSo.FindProperty("targetRect").objectReferenceValue = guestRt;
+            slideSo.FindProperty("canvasGroup").objectReferenceValue = guestCg;
+            slideSo.ApplyModifiedPropertiesWithoutUndo();
             guestRt.anchorMin = new Vector2(0f, 0f);
             guestRt.anchorMax = new Vector2(0.30f, 1f);
             guestRt.offsetMin = Vector2.zero;
@@ -1463,6 +1505,7 @@ namespace NightPlatform.Editor
             so.FindProperty("dialogueAdvanceButton").objectReferenceValue = advanceBtn;
             so.FindProperty("idleBannerRoot").objectReferenceValue = idleBanner.gameObject;
             so.FindProperty("idleBannerText").objectReferenceValue = idleTxt;
+            so.FindProperty("slideAnimator").objectReferenceValue = guestSlideAnim;
             so.ApplyModifiedPropertiesWithoutUndo();
             return view;
         }
@@ -1528,11 +1571,38 @@ namespace NightPlatform.Editor
             cupAddInLayer.rectTransform.offsetMin = Vector2.zero;
             cupAddInLayer.rectTransform.offsetMax = Vector2.zero;
 
-            var cupSteam = CreateImage(cupCard.transform, "SteamVisual", new Color(1f, 0.96f, 0.86f, 0.65f), _whiteSprite);
-            cupSteam.rectTransform.anchorMin = new Vector2(0.42f, 0.88f);
-            cupSteam.rectTransform.anchorMax = new Vector2(0.58f, 0.97f);
+            var cupSteam = CreateImage(cupCard.transform, "SteamVisual", new Color(1f, 0.96f, 0.86f, 0.0f), _whiteSprite);
+            cupSteam.raycastTarget = false;
+            cupSteam.rectTransform.anchorMin = new Vector2(0.36f, 0.86f);
+            cupSteam.rectTransform.anchorMax = new Vector2(0.64f, 0.99f);
             cupSteam.rectTransform.offsetMin = Vector2.zero;
             cupSteam.rectTransform.offsetMax = Vector2.zero;
+
+            var wisp1 = CreateImage(cupSteam.transform, "SteamWisp_1", new Color(0.96f, 0.94f, 0.89f, 0.55f), _whiteSprite);
+            wisp1.raycastTarget = false;
+            wisp1.rectTransform.anchorMin = new Vector2(0.20f, 0.10f);
+            wisp1.rectTransform.anchorMax = new Vector2(0.32f, 0.65f);
+            wisp1.rectTransform.offsetMin = Vector2.zero;
+            wisp1.rectTransform.offsetMax = Vector2.zero;
+
+            var wisp2 = CreateImage(cupSteam.transform, "SteamWisp_2", new Color(0.96f, 0.94f, 0.89f, 0.55f), _whiteSprite);
+            wisp2.raycastTarget = false;
+            wisp2.rectTransform.anchorMin = new Vector2(0.44f, 0.15f);
+            wisp2.rectTransform.anchorMax = new Vector2(0.56f, 0.78f);
+            wisp2.rectTransform.offsetMin = Vector2.zero;
+            wisp2.rectTransform.offsetMax = Vector2.zero;
+
+            var wisp3 = CreateImage(cupSteam.transform, "SteamWisp_3", new Color(0.96f, 0.94f, 0.89f, 0.55f), _whiteSprite);
+            wisp3.raycastTarget = false;
+            wisp3.rectTransform.anchorMin = new Vector2(0.68f, 0.10f);
+            wisp3.rectTransform.anchorMax = new Vector2(0.80f, 0.65f);
+            wisp3.rectTransform.offsetMin = Vector2.zero;
+            wisp3.rectTransform.offsetMax = Vector2.zero;
+
+            var steamAnimator = cupSteam.gameObject.AddComponent<CupSteamAnimator>();
+            var steamSo = new SerializedObject(steamAnimator);
+            AssignObjectList(steamSo.FindProperty("steamWisps"), new List<Graphic> { wisp1, wisp2, wisp3 });
+            steamSo.ApplyModifiedPropertiesWithoutUndo();
 
             var cupIceBadge = CreateImage(cupCard.transform, "IceBadge", new Color(0.32f, 0.68f, 0.88f, 0.95f), _whiteSprite);
             cupIceBadge.rectTransform.anchorMin = new Vector2(0.04f, 0.68f);
@@ -1644,6 +1714,7 @@ namespace NightPlatform.Editor
             so.FindProperty("cupIceBadge").objectReferenceValue = cupIceBadge.gameObject;
             so.FindProperty("cupSteamVisual").objectReferenceValue = cupSteam.gameObject;
             so.FindProperty("cupSteamImage").objectReferenceValue = cupSteam;
+            so.FindProperty("steamAnimator").objectReferenceValue = steamAnimator;
             so.FindProperty("cupPastryVisual").objectReferenceValue = cupPastry.gameObject;
             so.FindProperty("cupContentsSummaryText").objectReferenceValue = cupContentsTxt;
             so.FindProperty("cupFlavorPreviewText").objectReferenceValue = cupFlavorTxt;
@@ -2160,6 +2231,78 @@ namespace NightPlatform.Editor
             if (le == null) le = go.AddComponent<LayoutElement>();
             le.minHeight = height;
             le.preferredHeight = height;
+        }
+
+        private static FloatingFeedbackView BuildFloatingFeedbackLayer(Transform parent)
+        {
+            var layer = new GameObject("FloatingFeedbackLayer", typeof(RectTransform), typeof(FloatingFeedbackView));
+            layer.transform.SetParent(parent, false);
+            var rt = layer.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.35f, 0.48f);
+            rt.anchorMax = new Vector2(0.65f, 0.78f);
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+
+            var view = layer.GetComponent<FloatingFeedbackView>();
+            var so = new SerializedObject(view);
+            so.FindProperty("badgeContainer").objectReferenceValue = rt;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            return view;
+        }
+
+        private static FirstNightTutorialOverlay BuildFirstNightTutorialBanner(Transform parent)
+        {
+            var root = CreateImage(parent, "FirstNightTutorialBanner", new Color(0.10f, 0.14f, 0.22f, 0.92f), _whiteSprite);
+            root.rectTransform.anchorMin = new Vector2(0.14f, 0.82f);
+            root.rectTransform.anchorMax = new Vector2(0.86f, 0.895f);
+            root.rectTransform.offsetMin = Vector2.zero;
+            root.rectTransform.offsetMax = Vector2.zero;
+            var cg = root.gameObject.AddComponent<CanvasGroup>();
+
+            var hlg = root.gameObject.AddComponent<HorizontalLayoutGroup>();
+            hlg.padding = new RectOffset(20, 14, 8, 8);
+            hlg.spacing = 14f;
+            hlg.childAlignment = TextAnchor.MiddleLeft;
+            hlg.childControlWidth = true;
+            hlg.childControlHeight = true;
+            hlg.childForceExpandWidth = false;
+            hlg.childForceExpandHeight = true;
+
+            var stepTxt = CreateText(root.transform, "StepCounter", "1/4", 20, FontStyle.Bold, ColAmberSoft, TextAnchor.MiddleCenter);
+            stepTxt.gameObject.AddComponent<LayoutElement>().minWidth = 56f;
+
+            var hintTxt = CreateText(root.transform, "HintText", "", 20, FontStyle.Normal, ColCream, TextAnchor.MiddleLeft);
+            hintTxt.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+
+            var (dismissBtn, _) = CreateCompactButton(root.transform, "DismissTutorialBtn", "Понятно ✕", ColWoodMid, 150f, 52f, 19);
+
+            root.gameObject.SetActive(false);
+
+            var overlay = parent.gameObject.AddComponent<FirstNightTutorialOverlay>();
+            var so = new SerializedObject(overlay);
+            so.FindProperty("bannerRoot").objectReferenceValue = root.gameObject;
+            so.FindProperty("hintText").objectReferenceValue = hintTxt;
+            so.FindProperty("stepCounterText").objectReferenceValue = stepTxt;
+            so.FindProperty("dismissButton").objectReferenceValue = dismissBtn;
+            so.FindProperty("canvasGroup").objectReferenceValue = cg;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            return overlay;
+        }
+
+        private static List<T> LoadAssetsOfType<T>(string folder, System.Comparison<T> sorter) where T : Object
+        {
+            var result = new List<T>();
+            string[] guids = AssetDatabase.FindAssets($"t:{typeof(T).Name}", new[] { folder });
+            for (int i = 0; i < guids.Length; i++)
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guids[i]);
+                T asset = AssetDatabase.LoadAssetAtPath<T>(path);
+                if (asset != null)
+                    result.Add(asset);
+            }
+            if (sorter != null)
+                result.Sort(sorter);
+            return result;
         }
 
         private static void AssignObjectList<T>(SerializedProperty prop, List<T> items) where T : Object

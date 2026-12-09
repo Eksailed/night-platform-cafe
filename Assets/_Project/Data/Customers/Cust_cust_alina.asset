@@ -18,7 +18,15 @@ MonoBehaviour:
   isStoryCharacter: 1
   defaultPatienceType: 2
   accentColor: {r: 0.68, g: 0.56, b: 0.86, a: 1}
-  portraits: []
+  portraits:
+  - mood: 0
+    portrait: {fileID: 21300000, guid: 515037966d2fe344c9c2d93e9a58ae79, type: 3}
+  - mood: 2
+    portrait: {fileID: 21300000, guid: 515037966d2fe344c9c2d93e9a58ae79, type: 3}
+  - mood: 1
+    portrait: {fileID: 21300000, guid: 515037966d2fe344c9c2d93e9a58ae79, type: 3}
+  - mood: 3
+    portrait: {fileID: 21300000, guid: 515037966d2fe344c9c2d93e9a58ae79, type: 3}
   dialogueStages:
   - stageIndex: 0
     stagePatienceOverride: 0

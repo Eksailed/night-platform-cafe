@@ -37,6 +37,7 @@ namespace NightPlatform.UI
         [SerializeField] private GameObject cupIceBadge;
         [SerializeField] private GameObject cupSteamVisual;
         [SerializeField] private Image cupSteamImage;
+        [SerializeField] private CupSteamAnimator steamAnimator;
         [SerializeField] private GameObject cupPastryVisual;
         [SerializeField] private Text cupContentsSummaryText;
         [SerializeField] private Text cupFlavorPreviewText;
@@ -154,6 +155,8 @@ namespace NightPlatform.UI
                 cupSteamImage.color = cup.IsPerfectBrew
                     ? new Color(1f, 0.88f, 0.45f, 0.85f)
                     : new Color(0.95f, 0.94f, 0.92f, 0.55f);
+            if (steamAnimator != null)
+                steamAnimator.SetCupState(cup.Base != null, cup.HasIce, cup.IsPerfectBrew);
 
             if (cupPastryVisual != null)
                 cupPastryVisual.SetActive(cup.Pastry != null);

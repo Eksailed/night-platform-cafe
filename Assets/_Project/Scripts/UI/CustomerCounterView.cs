@@ -31,6 +31,9 @@ namespace NightPlatform.UI
         [SerializeField] private GameObject idleBannerRoot;
         [SerializeField] private Text idleBannerText;
 
+        [Header("Polish Animation")]
+        [SerializeField] private GuestSlideAnimator slideAnimator;
+
         private static readonly Color WarmFullColor = new Color(0.92f, 0.72f, 0.34f, 1f);
         private static readonly Color WarmMidColor = new Color(0.92f, 0.56f, 0.28f, 1f);
         private static readonly Color WarmLowColor = new Color(0.86f, 0.38f, 0.32f, 1f);
@@ -45,6 +48,8 @@ namespace NightPlatform.UI
 
         public void ShowEmptyCounter(string idleMessage = "За окном мерцают огни перрона… ждём следующий поезд.")
         {
+            if (slideAnimator != null && guestRoot != null && guestRoot.activeSelf)
+                slideAnimator.PlayExit();
             if (guestRoot != null) guestRoot.SetActive(false);
             if (speechBubbleRoot != null) speechBubbleRoot.SetActive(false);
             if (patienceBarRoot != null) patienceBarRoot.SetActive(false);
@@ -60,9 +65,11 @@ namespace NightPlatform.UI
             string hintSummary,
             bool showTapToContinue)
         {
+            bool wasHidden = guestRoot == null || !guestRoot.activeSelf;
             if (idleBannerRoot != null) idleBannerRoot.SetActive(false);
             if (guestRoot != null) guestRoot.SetActive(true);
             if (speechBubbleRoot != null) speechBubbleRoot.SetActive(true);
+            if (wasHidden && slideAnimator != null) slideAnimator.PlayEnter();
 
             ApplyPortrait(customer, mood);
 
@@ -103,6 +110,12 @@ namespace NightPlatform.UI
 
             if (dialogueAdvanceButton != null)
                 dialogueAdvanceButton.interactable = showTapToContinue;
+        }
+
+        public void PlayGuestReaction(SatisfactionTier tier)
+        {
+            if (slideAnimator != null)
+                slideAnimator.PlayReaction(tier);
         }
 
         public void UpdatePatience(PatienceType patienceType, bool hasTimer, float remainingNormalized)
