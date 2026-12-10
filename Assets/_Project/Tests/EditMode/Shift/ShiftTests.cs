@@ -504,6 +504,181 @@ namespace NightPlatform.Tests.Shift
             Assert.Less(unlockedCount, 80, "Pastry rate should stay near ~30%, not always true.");
         }
 
+        [Test]
+        public void PatienceTracker_StartForWithMultiplier_ScalesRushedAndStandardButKeepsRelaxedInfinite()
+        {
+            var tracker = new CustomerPatienceTracker();
+
+            tracker.StartForWithMultiplier(PatienceType.Rushed, 1.5f);
+            Assert.AreEqual(CustomerPatienceTracker.DefaultRushedDuration * 1.5f, tracker.TotalSeconds, 0.001f);
+            Assert.AreEqual(tracker.TotalSeconds, tracker.RemainingSeconds, 0.001f);
+
+            tracker.StartForWithMultiplier(PatienceType.Standard, 1.25f);
+            Assert.AreEqual(CustomerPatienceTracker.DefaultStandardDuration * 1.25f, tracker.TotalSeconds, 0.001f);
+
+            tracker.StartForWithMultiplier(PatienceType.Relaxed, 2.0f);
+            Assert.IsFalse(tracker.HasTimer);
+            Assert.IsTrue(float.IsPositiveInfinity(tracker.TotalSeconds));
+        }
+
+        [Test]
+        public void Scheduler_MultiGuestMode_AllowsThreeSimultaneousCounterGuestsFromNight1()
+        {
+            NightConfigSO config = CreateAsset<NightConfigSO>();
+            config.nightNumber = 1;
+            config.weather = WeatherType.Rain;
+            config.realSecondsPerGameHour = 10f;
+            config.trainArrivalHours = new[] { 22.4f, 24.0f, 25.6f, 27.0f };
+            config.genericGuestCount = 2;
+
+            CustomerSO storyA = MakeCustomer("matvey", "Матвей", isStory: true, PatienceType.Standard);
+            CustomerSO storyB = MakeCustomer("vera", "Вера", isStory: true, PatienceType.Relaxed);
+            CustomerSO genA = MakeCustomer("gen_a", "Пассажир А", isStory: false, PatienceType.Standard);
+            CustomerSO genB = MakeCustomer("gen_b", "Пассажир Б", isStory: false, PatienceType.Standard);
+            config.scheduledStoryCustomers = new List<CustomerSO> { storyA, storyB };
+
+            var scheduler = new TrainAndQueueScheduler();
+            var arrivedSlots = new List<int>();
+            scheduler.OnGuestArrivedAtSlot += (slotIdx, _) => arrivedSlots.Add(slotIdx);
+
+            scheduler.StartNight(
+                config,
+                genericPool: new List<CustomerSO> { genA, genB },
+                availability: new FakeAvailability(new[] { "espresso" }),
+                allRecipes: Array.Empty<RecipeSO>(),
+                rng: new System.Random(42),
+                maxConcurrentCounterGuests: TrainAndQueueScheduler.MaxConcurrentCounterGuests,
+                patienceMultiplier: 1.25f);
+
+            Assert.AreEqual(3, scheduler.CounterCapacity);
+            Assert.AreEqual(1.25f, scheduler.PatienceMultiplier, 0.0001f);
+
+            // Step through opening + first train wave (22.0 -> 22.7h = 7s).
+            for (int i = 0; i < 14; i++)
+            {
+                scheduler.Tick(0.5f);
+            }
+
+            Assert.AreEqual(3, scheduler.ActiveCounterGuestCount, "Night 1 should support 3 simultaneous counter visitors.");
+            Assert.IsNotNull(scheduler.GetSlotGuest(0));
+            Assert.IsNotNull(scheduler.GetSlotGuest(1));
+            Assert.IsNotNull(scheduler.GetSlotGuest(2));
+            CollectionAssert.AreEqual(new[] { 0, 1, 2 }, arrivedSlots);
+
+            // Completing slot 1 frees only slot 1 while slots 0 and 2 remain occupied.
+            ActiveGuestTicket slot0 = scheduler.GetSlotGuest(0);
+            ActiveGuestTicket slot2 = scheduler.GetSlotGuest(2);
+            scheduler.CompleteGuestInSlot(1);
+
+            Assert.AreSame(slot0, scheduler.GetSlotGuest(0));
+            Assert.IsNull(scheduler.GetSlotGuest(1));
+            Assert.AreSame(slot2, scheduler.GetSlotGuest(2));
+            Assert.AreEqual(2, scheduler.ActiveCounterGuestCount);
+        }
+
+        [Test]
+        public void Scheduler_MultiGuestMode_AppliesPatienceMultiplier_AndSlotTimeoutKeepsOtherSlotsActive()
+        {
+            NightConfigSO config = CreateAsset<NightConfigSO>();
+            config.nightNumber = 2;
+            config.weather = WeatherType.Clear;
+            config.realSecondsPerGameHour = 10f;
+            config.trainArrivalHours = new[] { 22.3f };
+            config.genericGuestCount = 0;
+
+            CustomerSO rushedGuest = MakeCustomer("matvey", "Матвей", isStory: true, PatienceType.Rushed);
+            CustomerSO relaxedGuest = MakeCustomer("vera", "Вера", isStory: true, PatienceType.Relaxed);
+            config.scheduledStoryCustomers = new List<CustomerSO> { rushedGuest, relaxedGuest };
+
+            var scheduler = new TrainAndQueueScheduler();
+            int timedOutSlot = -1;
+            ActiveGuestTicket timedOutTicket = null;
+            scheduler.OnGuestTimedOutAtSlot += (slot, ticket) =>
+            {
+                timedOutSlot = slot;
+                timedOutTicket = ticket;
+            };
+
+            // +50% patience multiplier -> Rushed duration becomes 32 * 1.5 = 48s.
+            scheduler.StartNight(
+                config,
+                genericPool: Array.Empty<CustomerSO>(),
+                availability: new FakeAvailability(new[] { "espresso" }),
+                allRecipes: Array.Empty<RecipeSO>(),
+                rng: new System.Random(55),
+                maxConcurrentCounterGuests: 3,
+                patienceMultiplier: 1.5f);
+
+            scheduler.Tick(1f); // 22.1h -> rushedGuest in slot 0
+            scheduler.Tick(3f); // 22.4h -> relaxedGuest in slot 1
+
+            Assert.AreEqual(2, scheduler.ActiveCounterGuestCount);
+            Assert.AreEqual(48f, scheduler.GetSlotPatience(0).TotalSeconds, 0.001f);
+
+            // At 35s total elapsed (past base 32s, below boosted 48s), rushedGuest is still waiting!
+            scheduler.Tick(32f);
+            Assert.IsNull(timedOutTicket, "Patience bonus must extend guest timer beyond base 32s.");
+            Assert.AreEqual(2, scheduler.ActiveCounterGuestCount);
+
+            // Advance past 48s -> slot 0 times out cleanly while slot 1 (Relaxed) stays active.
+            scheduler.Tick(15f);
+            Assert.AreEqual(0, timedOutSlot);
+            Assert.AreEqual(rushedGuest, timedOutTicket.Customer);
+            Assert.IsNull(scheduler.GetSlotGuest(0));
+            Assert.AreEqual(relaxedGuest, scheduler.GetSlotGuest(1).Customer);
+            Assert.AreEqual(1, scheduler.ActiveCounterGuestCount);
+        }
+
+        [Test]
+        public void Scheduler_MultiGuestMode_TryPromoteNextToSlot_PromotesQueuedGuestWithCustomMultiplier()
+        {
+            NightConfigSO config = CreateAsset<NightConfigSO>();
+            config.nightNumber = 3;
+            config.weather = WeatherType.Clear;
+            config.realSecondsPerGameHour = 4f;
+            config.trainArrivalHours = new[] { 22.4f, 23.0f };
+            config.genericGuestCount = 5;
+
+            CustomerSO genA = MakeCustomer("gen_a", "Пассажир А", isStory: false, PatienceType.Standard);
+            CustomerSO genB = MakeCustomer("gen_b", "Пассажир Б", isStory: false, PatienceType.Standard);
+
+            var scheduler = new TrainAndQueueScheduler();
+            scheduler.StartNight(
+                config,
+                genericPool: new List<CustomerSO> { genA, genB },
+                availability: new FakeAvailability(new[] { "espresso" }),
+                allRecipes: Array.Empty<RecipeSO>(),
+                rng: new System.Random(99),
+                maxConcurrentCounterGuests: 3,
+                patienceMultiplier: 1.0f);
+
+            // Advance so 3 counter slots fill and remaining guests enter waiting queue.
+            for (int i = 0; i < 12; i++)
+            {
+                scheduler.Tick(0.5f);
+            }
+
+            Assert.AreEqual(3, scheduler.ActiveCounterGuestCount);
+            Assert.Greater(scheduler.WaitingCount, 0);
+
+            // Pause clock, clear slot 2, then manually promote next queued guest with 1.4x multiplier.
+            scheduler.Clock.PushPause("test_pause");
+            scheduler.CompleteGuestInSlot(2);
+            Assert.IsNull(scheduler.GetSlotGuest(2));
+
+            bool promoted = scheduler.TryPromoteNextToSlot(out ActiveGuestTicket promotedTicket, patienceMultiplier: 1.4f);
+            Assert.IsTrue(promoted);
+            Assert.IsNotNull(promotedTicket);
+            Assert.AreEqual(2, promotedTicket.SlotIndex);
+            Assert.AreSame(promotedTicket, scheduler.GetSlotGuest(2));
+
+            if (promotedTicket.Patience != PatienceType.Relaxed)
+            {
+                float expected = CustomerPatienceTracker.GetDefaultDuration(promotedTicket.Patience) * 1.4f;
+                Assert.AreEqual(expected, promotedTicket.PatienceTracker.TotalSeconds, 0.01f);
+            }
+        }
+
         private static void AssertOrderRespectsAvailability(OrderSpec order, IIngredientAvailability availability)
         {
             Assert.IsNotNull(order);

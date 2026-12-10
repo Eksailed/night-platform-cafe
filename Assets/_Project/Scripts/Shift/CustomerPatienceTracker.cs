@@ -61,6 +61,31 @@ namespace NightPlatform.Shift
 
         public event Action OnPatienceExpired;
 
+        public static float GetDefaultDuration(PatienceType type)
+        {
+            switch (type)
+            {
+                case PatienceType.Rushed:
+                    return DefaultRushedDuration;
+                case PatienceType.Standard:
+                    return DefaultStandardDuration;
+                default:
+                    return DefaultRelaxedDuration;
+            }
+        }
+
+        public void StartForWithMultiplier(PatienceType type, float patienceMultiplier)
+        {
+            if (type == PatienceType.Relaxed)
+            {
+                StartFor(type);
+                return;
+            }
+
+            float safeMultiplier = Mathf.Max(0.1f, patienceMultiplier);
+            StartFor(type, GetDefaultDuration(type) * safeMultiplier);
+        }
+
         public void StartFor(PatienceType type, float durationOverride = -1f)
         {
             Type = type;

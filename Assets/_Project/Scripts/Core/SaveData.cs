@@ -31,7 +31,7 @@ namespace NightPlatform.Core
     public class SaveData
     {
         public const int CurrentVersion = 1;
-        public const int DefaultMoney = 250;
+        public const int DefaultMoney = 180;
         public const float DefaultReputation = 4.0f;
         public const string DefaultVinylId = "vinyl_default";
 

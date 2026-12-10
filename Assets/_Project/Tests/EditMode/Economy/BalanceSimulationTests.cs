@@ -62,7 +62,7 @@ namespace NightPlatform.Tests.Economy
             var evaluator = new DrinkEvaluator();
             var patience = new CustomerPatienceTracker();
 
-            Assert.AreEqual(250, wallet.Balance, "Player must start Night 1 with 250₽.");
+            Assert.AreEqual(180, wallet.Balance, "Player must start Night 1 with 180₽.");
 
             // Progressive purchase roadmap across Nights 1..12:
             // Core upgrades (Ice, Cream, Grinder Mk2, Pastry Case) + multiple decor items.
@@ -252,10 +252,15 @@ namespace NightPlatform.Tests.Economy
             Assert.IsFalse(shop.TryPurchase(catReward));
             Assert.IsFalse(shop.TryPurchase(vinylReward));
 
-            // Buy one regular decor item first (Fairy Lights: 200₽, +5% tips)
+            // Fresh balance (180₽) cannot buy 200₽ decor before earning shift coins
+            Assert.AreEqual(180, wallet.Balance);
+            Assert.IsFalse(shop.TryPurchase(fx.Upgrades["decor_fairy_lights"]));
+
+            // After earning starter shift revenue, buy one regular decor item (Fairy Lights: 200₽, +5% tips)
+            wallet.Add(120);
             Assert.IsTrue(shop.TryPurchase(fx.Upgrades["decor_fairy_lights"]));
             int balanceAfterDecor = wallet.Balance;
-            Assert.AreEqual(50, balanceAfterDecor);
+            Assert.AreEqual(100, balanceAfterDecor);
             Assert.That(shop.GetTotalDecorTipBonus(), Is.EqualTo(0.05f).Within(0.0001f));
 
             // Baseline payout for an Ideal Latte before story rewards
@@ -304,6 +309,66 @@ namespace NightPlatform.Tests.Economy
                 fx.AllRecipes);
 
             Assert.Greater(payoutAfterRewards, payoutBeforeRewards, "Free story rewards must increase serve tips.");
+        }
+
+        [Test]
+        public void Campaign14Nights_MultiGuestEconomyAndPatienceUpgrades_ProgressesSmoothly()
+        {
+            CampaignFixture fx = BuildCampaignFixture();
+            var wallet = new WalletService(SaveData.DefaultMoney);
+            var reputation = new ReputationService(SaveData.DefaultReputation);
+            var shop = new ShopService(wallet, fx.Ingredients.Values.ToList(), fx.AllUpgrades);
+            var recipeBook = new RecipeBookService();
+            var evaluator = new DrinkEvaluator();
+            var patience = new CustomerPatienceTracker();
+
+            Assert.AreEqual(180, wallet.Balance);
+
+            // 14-night roadmap spanning starter ingredients, equipment, patience-boosting furniture & decor
+            var plannedPurchasesByNight = new Dictionary<int, string[]>
+            {
+                { 1, new[] { "upg_ing_ice" } },
+                { 2, new[] { "upg_ing_cream" } },
+                { 3, new[] { "decor_bar_stools" } },
+                { 4, new[] { "equip_grinder_mk2" } },
+                { 5, new[] { "equip_pastry_case" } },
+                { 6, new[] { "decor_heater_lamp" } },
+                { 7, new[] { "decor_bookshelf" } },
+                { 8, new[] { "equip_double_portafilter" } },
+                { 9, new[] { "decor_window_tables" } },
+                { 10, new[] { "decor_fairy_lights" } },
+                { 11, new[] { "decor_plants" } },
+                { 12, new[] { "decor_curtains" } },
+                { 13, new[] { "decor_neon_sign" } }
+            };
+
+            // Multi-guest pacing (5..8 visitors per shift across Nights 1..14)
+            int[] guestsPerNight = { 5, 6, 6, 6, 7, 7, 7, 8, 8, 8, 7, 8, 8, 8 };
+
+            for (int night = 1; night <= 14; night++)
+            {
+                int guestCount = guestsPerNight[night - 1];
+                for (int g = 0; g < guestCount; g++)
+                {
+                    ServePlan plan = BuildRealisticServePlan(fx, shop, night, g);
+                    ExecuteServe(plan, fx, wallet, reputation, shop, recipeBook, evaluator, patience);
+                }
+
+                if (plannedPurchasesByNight.TryGetValue(night, out string[] upgradeIds))
+                {
+                    for (int u = 0; u < upgradeIds.Length; u++)
+                    {
+                        UpgradeSO upgrade = fx.Upgrades[upgradeIds[u]];
+                        Assert.IsTrue(
+                            shop.TryPurchase(upgrade),
+                            $"Should afford '{upgrade.id}' ({upgrade.cost}₽) by end of Night {night} (balance: {wallet.Balance}₽).");
+                    }
+                }
+            }
+
+            Assert.That(shop.GetTotalPatienceBonusPercent(), Is.EqualTo(0.67f).Within(0.0001f));
+            Assert.That(shop.GetTotalBrewSpeedBonus(), Is.EqualTo(0.25f).Within(0.0001f));
+            Assert.Greater(wallet.Balance, 0);
         }
 
         private static ServePlan BuildRealisticServePlan(CampaignFixture fx, ShopService shop, int night, int guestIndex)
@@ -563,7 +628,16 @@ namespace NightPlatform.Tests.Economy
 
             var upgrades = new Dictionary<string, UpgradeSO>(StringComparer.Ordinal);
             var allUpgrades = new List<UpgradeSO>();
-            void AddUpg(string id, UpgradeType type, int cost, string targetId, float tipBonus = 0f, float sweetBonus = 0f, bool storyOnly = false)
+            void AddUpg(
+                string id,
+                UpgradeType type,
+                int cost,
+                string targetId,
+                float tipBonus = 0f,
+                float sweetBonus = 0f,
+                bool storyOnly = false,
+                float patienceBonus = 0f,
+                float brewSpeedBonus = 0f)
             {
                 var u = ScriptableObject.CreateInstance<UpgradeSO>();
                 u.id = id;
@@ -573,17 +647,24 @@ namespace NightPlatform.Tests.Economy
                 u.targetId = targetId;
                 u.tipBonusPercent = tipBonus;
                 u.brewSweetSpotBonus = sweetBonus;
+                u.patienceBonusPercent = patienceBonus;
+                u.brewSpeedBonus = brewSpeedBonus;
                 u.isStoryOnly = storyOnly;
                 _createdObjects.Add(u);
                 upgrades[id] = u;
                 allUpgrades.Add(u);
             }
 
-            // Costs and bonuses match NightPlatformContentGenerator
+            // Costs and bonuses match NightPlatformContentGenerator + v2 patience/speed upgrades
             AddUpg("upg_ing_ice", UpgradeType.Ingredient, 150, "ice");
             AddUpg("upg_ing_cream", UpgradeType.Ingredient, 180, "liq_cream");
             AddUpg("equip_grinder_mk2", UpgradeType.Equipment, 260, "grinder_mk2", 0f, 0.14f);
             AddUpg("equip_pastry_case", UpgradeType.Equipment, 320, "pastry_case", 0.05f, 0f);
+            AddUpg("equip_double_portafilter", UpgradeType.Equipment, 420, "double_portafilter", 0f, 0f, false, 0f, 0.25f);
+            AddUpg("decor_bar_stools", UpgradeType.Decor, 240, "decor_bar_stools", 0.04f, 0f, false, 0.15f);
+            AddUpg("decor_heater_lamp", UpgradeType.Decor, 280, "decor_heater_lamp", 0.04f, 0f, false, 0.12f);
+            AddUpg("decor_bookshelf", UpgradeType.Decor, 320, "decor_bookshelf", 0.05f, 0f, false, 0.15f);
+            AddUpg("decor_window_tables", UpgradeType.Decor, 460, "decor_window_tables", 0.06f, 0f, false, 0.25f);
             AddUpg("decor_fairy_lights", UpgradeType.Decor, 200, "decor_fairy_lights", 0.05f);
             AddUpg("decor_plants", UpgradeType.Decor, 220, "decor_plants", 0.05f);
             AddUpg("decor_curtains", UpgradeType.Decor, 250, "decor_curtains", 0.05f);

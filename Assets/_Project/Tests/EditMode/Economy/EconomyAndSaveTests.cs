@@ -42,6 +42,9 @@ namespace NightPlatform.Tests.Economy
         [Test]
         public void WalletService_AddSpendAndSetBalance_EnforceBoundsAndNotify()
         {
+            Assert.AreEqual(180, SaveData.DefaultMoney);
+            Assert.AreEqual(180, new WalletService().Balance);
+
             var wallet = new WalletService(250);
             int lastNotified = -1;
             int notifyCount = 0;
@@ -222,6 +225,55 @@ namespace NightPlatform.Tests.Economy
             Assert.IsTrue(restoredShop.HasStoryReward("reward_station_cat"));
             Assert.That(restoredShop.GetTotalDecorTipBonus(), Is.EqualTo(0.15f).Within(0.0001f));
             Assert.That(restoredShop.GetBrewSweetSpotBonus(), Is.EqualTo(0.12f).Within(0.0001f));
+        }
+
+        [Test]
+        public void ShopService_PatienceAndBrewSpeedBonuses_SumOwnedAndStoryUpgrades_AndRespectCaps()
+        {
+            var stools = CreateUpgrade("decor_bar_stools", UpgradeType.Decor, cost: 220, targetId: "decor_bar_stools", tipBonus: 0.04f, patienceBonus: 0.15f);
+            var tables = CreateUpgrade("decor_window_tables", UpgradeType.Decor, cost: 340, targetId: "decor_window_tables", tipBonus: 0.06f, patienceBonus: 0.25f);
+            var bookshelf = CreateUpgrade("decor_bookshelf", UpgradeType.Decor, cost: 280, targetId: "decor_bookshelf", tipBonus: 0.05f, patienceBonus: 0.15f);
+            var heater = CreateUpgrade("decor_heater_lamp", UpgradeType.Decor, cost: 260, targetId: "decor_heater_lamp", tipBonus: 0.04f, patienceBonus: 0.12f);
+            var portafilter = CreateUpgrade("equip_double_portafilter", UpgradeType.Equipment, cost: 380, targetId: "double_portafilter", brewSpeedBonus: 0.25f);
+            var turboBoiler = CreateUpgrade("equip_turbo_boiler", UpgradeType.Equipment, cost: 500, targetId: "turbo_boiler", brewSpeedBonus: 0.35f);
+            var megaLounge = CreateUpgrade("decor_mega_lounge", UpgradeType.Decor, cost: 900, targetId: "decor_mega_lounge", patienceBonus: 0.80f);
+
+            var wallet = new WalletService(5000);
+            var shop = new ShopService(
+                wallet,
+                Array.Empty<IngredientSO>(),
+                new[] { stools, tables, bookshelf, heater, portafilter, turboBoiler, megaLounge });
+
+            Assert.That(shop.GetTotalPatienceBonusPercent(), Is.EqualTo(0f).Within(0.0001f));
+            Assert.That(shop.GetTotalBrewSpeedBonus(), Is.EqualTo(0f).Within(0.0001f));
+
+            Assert.IsTrue(shop.TryPurchase(stools));
+            Assert.IsTrue(shop.TryPurchase(tables));
+            Assert.IsTrue(shop.TryPurchase(bookshelf));
+            Assert.IsTrue(shop.TryPurchase(heater));
+            Assert.That(shop.GetTotalPatienceBonusPercent(), Is.EqualTo(0.67f).Within(0.0001f));
+
+            Assert.IsTrue(shop.TryPurchase(portafilter));
+            Assert.That(shop.GetTotalBrewSpeedBonus(), Is.EqualTo(0.25f).Within(0.0001f));
+
+            // Verify hard caps: patience <= 1.20f, brewSpeed <= 0.50f
+            Assert.IsTrue(shop.TryPurchase(megaLounge));
+            Assert.IsTrue(shop.TryPurchase(turboBoiler));
+            Assert.That(shop.GetTotalPatienceBonusPercent(), Is.EqualTo(ShopService.MaxPatienceBonusPercent).Within(0.0001f));
+            Assert.That(shop.GetTotalBrewSpeedBonus(), Is.EqualTo(ShopService.MaxBrewSpeedBonus).Within(0.0001f));
+
+            // Round-trip owned state restoration preserves patience & brew speed bonuses
+            var restored = new ShopService(
+                new WalletService(0),
+                Array.Empty<IngredientSO>(),
+                new[] { stools, tables, bookshelf, heater, portafilter, turboBoiler, megaLounge });
+            restored.LoadOwnedState(
+                shop.GetUnlockedIngredientIds(),
+                shop.GetUnlockedUpgradeIds(),
+                shop.GetStoryRewardIds());
+
+            Assert.That(restored.GetTotalPatienceBonusPercent(), Is.EqualTo(ShopService.MaxPatienceBonusPercent).Within(0.0001f));
+            Assert.That(restored.GetTotalBrewSpeedBonus(), Is.EqualTo(ShopService.MaxBrewSpeedBonus).Within(0.0001f));
         }
 
         [Test]
@@ -457,7 +509,9 @@ namespace NightPlatform.Tests.Economy
             string targetId,
             float tipBonus = 0f,
             float brewSweetSpotBonus = 0f,
-            bool isStoryOnly = false)
+            bool isStoryOnly = false,
+            float patienceBonus = 0f,
+            float brewSpeedBonus = 0f)
         {
             var upgrade = ScriptableObject.CreateInstance<UpgradeSO>();
             upgrade.id = id;
@@ -467,6 +521,8 @@ namespace NightPlatform.Tests.Economy
             upgrade.targetId = targetId;
             upgrade.tipBonusPercent = tipBonus;
             upgrade.brewSweetSpotBonus = brewSweetSpotBonus;
+            upgrade.patienceBonusPercent = patienceBonus;
+            upgrade.brewSpeedBonus = brewSpeedBonus;
             upgrade.isStoryOnly = isStoryOnly;
             _createdObjects.Add(upgrade);
             return upgrade;
