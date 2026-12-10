@@ -58,10 +58,10 @@ namespace NightPlatform.UI
         [SerializeField] private Sprite uiWhiteSprite;
         [SerializeField] private Sprite ingredientTileSprite;
 
-        private static readonly Color ActiveTabBrassColor = new Color(0.84f, 0.64f, 0.28f, 1f);
-        private static readonly Color InactiveTabWoodColor = new Color(0.32f, 0.23f, 0.16f, 0.94f);
-        private static readonly Color ActiveTabTextColor = new Color(0.18f, 0.12f, 0.07f, 1f);
-        private static readonly Color InactiveTabTextColor = new Color(0.92f, 0.86f, 0.76f, 1f);
+        private static readonly Color ActiveTabBrassColor = new Color(1.00f, 0.88f, 0.58f, 1f);
+        private static readonly Color InactiveTabWoodColor = new Color(0.54f, 0.44f, 0.36f, 0.92f);
+        private static readonly Color ActiveTabTextColor = new Color(1.00f, 0.949f, 0.824f, 1f); // #FFF2D2
+        private static readonly Color InactiveTabTextColor = new Color(0.796f, 0.733f, 0.627f, 1f); // #CBBBA0
         private static readonly Color ServeReadyEmeraldColor = new Color(0.22f, 0.60f, 0.42f, 1f);
         private static readonly Color ServeDisabledBronzeColor = new Color(0.32f, 0.24f, 0.17f, 0.88f);
 
@@ -386,12 +386,24 @@ namespace NightPlatform.UI
             if (tabButton == null)
                 return;
 
+            ColorBlock colors = tabButton.colors;
+            colors.normalColor = Color.white;
+            colors.highlightedColor = new Color(1.06f, 1.02f, 0.94f, 1f);
+            colors.pressedColor = new Color(0.92f, 0.88f, 0.80f, 1f);
+            colors.selectedColor = Color.white;
+            colors.disabledColor = new Color(0.75f, 0.72f, 0.68f, 0.95f);
+            colors.colorMultiplier = 1f;
+            tabButton.colors = colors;
+
             if (tabButton.image != null)
                 tabButton.image.color = isActive ? ActiveTabBrassColor : InactiveTabWoodColor;
 
             Text label = tabButton.GetComponentInChildren<Text>(true);
             if (label != null)
+            {
                 label.color = isActive ? ActiveTabTextColor : InactiveTabTextColor;
+                label.fontStyle = isActive ? FontStyle.Bold : FontStyle.Normal;
+            }
         }
 
         private Transform GetParentForCategory(IngredientCategory category)

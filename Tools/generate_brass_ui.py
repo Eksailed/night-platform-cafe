@@ -654,9 +654,12 @@ def gen_ui_ticket_card() -> Image.Image:
     sh_a = smoothstep(20.0, -4.0, sdf_sh) * 0.42
     rgb, alpha = composite_over(rgb, alpha, np.array([0.08, 0.05, 0.03], dtype=np.float32) * np.ones_like(rgb), sh_a)
 
-    # Cream vintage parchment body
+    # Solid warm opaque cream vintage parchment body (guaranteed alpha = 255 across paper interior)
     body_a = smoothstep(1.5, -1.5, sdf_ticket)
-    paper = parchment_texture(h, w, CREAM_LIGHT, CREAM_MID, CREAM_DARK, seed=501)
+    ticket_cream_light = np.array(hex_rgb("#F7EBD2"), dtype=np.float32)
+    ticket_cream_mid = np.array(hex_rgb("#ECD9B4"), dtype=np.float32)
+    ticket_cream_dark = np.array(hex_rgb("#D7BA89"), dtype=np.float32)
+    paper = parchment_texture(h, w, ticket_cream_light, ticket_cream_mid, ticket_cream_dark, seed=501)
 
     # Subtle lighter cream bevel on top-left paper edge & darker sepia lip on bottom-right
     tnx, tny = sdf_normal(sdf_ticket)
@@ -709,6 +712,8 @@ def gen_ui_ticket_card() -> Image.Image:
             paper = lerp(paper, SEPIA_INK, smoothstep(1.2, -0.8, d_dot) * 0.55)
 
     rgb, alpha = composite_over(rgb, alpha, paper, body_a)
+    # Guarantee 100% solid opaque paper body (alpha = 255) everywhere inside the ticket contour
+    alpha = np.where(body_a >= 0.99, 1.0, alpha)
     return to_pil_downsampled(rgb, alpha, tw, th)
 
 

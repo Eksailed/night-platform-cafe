@@ -26,16 +26,24 @@ namespace NightPlatform.UI
         private readonly char[] _currentDigits = new char[DigitCount];
         private readonly char[] _parseBuffer = new char[DigitCount];
         private readonly float[] _flipTimers = new float[DigitCount];
-        private readonly Vector3[] _restScales = new Vector3[DigitCount];
-        private readonly bool[] _restScaleCaptured = new bool[DigitCount];
         private string _lastRawTime;
         private bool _hasInitialized;
 
         private void Awake()
         {
-            CaptureRestScales();
+            ResetAllFlapScales();
             if (colonText != null)
                 colonText.text = ":";
+        }
+
+        private void OnEnable()
+        {
+            ResetAllFlapScales();
+        }
+
+        private void OnDisable()
+        {
+            ResetAllFlapScales();
         }
 
         public void SetTime(string hhmm)
@@ -45,7 +53,8 @@ namespace NightPlatform.UI
                 return;
 
             _lastRawTime = source;
-            CaptureRestScales();
+            if (!_hasInitialized)
+                ResetAllFlapScales();
 
             char d0, d1, d2, d3;
             ParseFourDigits(source, out d0, out d1, out d2, out d3);
@@ -66,16 +75,11 @@ namespace NightPlatform.UI
             if (flapTiles == null || flapTiles.Length == 0)
                 return;
 
-            float dt = Time.unscaledDeltaTime;
-            if (dt <= 0f)
-                return;
+            float dt = Mathf.Max(0f, Time.unscaledDeltaTime);
 
             int tileCount = Mathf.Min(DigitCount, flapTiles.Length);
             for (int i = 0; i < tileCount; i++)
             {
-                if (_flipTimers[i] <= 0f)
-                    continue;
-
                 RectTransform tile = flapTiles[i];
                 if (tile == null)
                 {
@@ -83,19 +87,28 @@ namespace NightPlatform.UI
                     continue;
                 }
 
+                if (_flipTimers[i] <= 0f)
+                {
+                    if (tile.localScale != Vector3.one)
+                        tile.localScale = Vector3.one;
+                    continue;
+                }
+
+                if (dt <= 0f)
+                    continue;
+
                 _flipTimers[i] = Mathf.Max(0f, _flipTimers[i] - dt);
-                Vector3 rest = _restScaleCaptured[i] ? _restScales[i] : Vector3.one;
 
                 if (_flipTimers[i] <= 0f)
                 {
-                    tile.localScale = rest;
+                    tile.localScale = Vector3.one;
                 }
                 else
                 {
                     float progress = 1f - (_flipTimers[i] / FlipDurationSeconds);
                     float flipDip = Mathf.Sin(progress * Mathf.PI);
                     float scaleY = Mathf.Lerp(1f, 0.14f, flipDip);
-                    tile.localScale = new Vector3(rest.x, rest.y * scaleY, rest.z);
+                    tile.localScale = new Vector3(1f, scaleY, 1f);
                 }
             }
         }
@@ -114,25 +127,33 @@ namespace NightPlatform.UI
                 digitTexts[index].text = FormatDigit(digit);
             }
 
-            if (shouldAnimate && flapTiles != null && index < flapTiles.Length && flapTiles[index] != null)
+            if (flapTiles != null && index < flapTiles.Length && flapTiles[index] != null)
             {
-                _flipTimers[index] = FlipDurationSeconds;
+                flapTiles[index].localScale = Vector3.one;
+                if (shouldAnimate)
+                {
+                    _flipTimers[index] = FlipDurationSeconds;
+                }
+                else
+                {
+                    _flipTimers[index] = 0f;
+                }
             }
         }
 
-        private void CaptureRestScales()
+        private void ResetAllFlapScales()
         {
+            for (int i = 0; i < DigitCount; i++)
+                _flipTimers[i] = 0f;
+
             if (flapTiles == null)
                 return;
 
             int tileCount = Mathf.Min(DigitCount, flapTiles.Length);
             for (int i = 0; i < tileCount; i++)
             {
-                if (!_restScaleCaptured[i] && flapTiles[i] != null)
-                {
-                    _restScales[i] = flapTiles[i].localScale;
-                    _restScaleCaptured[i] = true;
-                }
+                if (flapTiles[i] != null)
+                    flapTiles[i].localScale = Vector3.one;
             }
         }
 
