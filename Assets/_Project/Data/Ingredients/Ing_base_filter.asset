@@ -22,7 +22,7 @@ MonoBehaviour:
     spice: 0
     smoothness: 2
   layerColor: {r: 0.32, g: 0.2, b: 0.12, a: 1}
-  icon: {fileID: 0}
+  icon: {fileID: 21300000, guid: 586a497da9406ef4eb674dee275c606d, type: 3}
   unlockCost: 140
   isUnlockedByDefault: 0
   pourSfx: {fileID: 8300000, guid: c59b4a35e22ed574eb94d958f8635b40, type: 3}
