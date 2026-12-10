@@ -1,5 +1,7 @@
 using System.Collections;
+using NightPlatform.Core;
 using NightPlatform.Data;
+using NightPlatform.Economy;
 using UnityEngine;
 
 namespace NightPlatform.Atmosphere
@@ -15,6 +17,8 @@ namespace NightPlatform.Atmosphere
         [SerializeField] private AudioClip defaultLoFiTrack;
         [SerializeField] private AudioClip ilyaVinylTrack;
         [SerializeField] private AudioClip midnightJazzTrack;
+        [SerializeField] private AudioClip rainyLofiTrack;
+        [SerializeField] private AudioClip stationWaltzTrack;
 
         [Header("Ambient Loops (Optional CC0)")]
         [SerializeField] private AudioClip rainLoopClip;
@@ -147,6 +151,10 @@ namespace NightPlatform.Atmosphere
                 target = ilyaVinylTrack;
             else if (vinylId == "music_midnight_jazz" && midnightJazzTrack != null)
                 target = midnightJazzTrack;
+            else if (vinylId == "music_rainy_lofi" && rainyLofiTrack != null)
+                target = rainyLofiTrack;
+            else if (vinylId == "music_station_waltz" && stationWaltzTrack != null)
+                target = stationWaltzTrack;
 
             if (target == null) return;
             if (_activeMusicClip == target && musicSource.clip == target && musicSource.isPlaying) return;
@@ -158,6 +166,29 @@ namespace NightPlatform.Atmosphere
                 targetClip: target,
                 duration: musicCrossfadeSeconds,
                 isMusic: true);
+        }
+
+        public void SyncMusicSelection(string vinylId)
+        {
+            SelectVinylTrack(vinylId);
+        }
+
+        public void SyncMusicSelection(ShopService shopService, SaveData saveData)
+        {
+            string selectedId = saveData != null ? saveData.selectedVinylId : null;
+            if (string.IsNullOrEmpty(selectedId) && shopService != null)
+            {
+                if (shopService.HasStoryReward("reward_vinyl_ilya"))
+                    selectedId = "reward_vinyl_ilya";
+                else if (shopService.IsUpgradeOwned("music_station_waltz"))
+                    selectedId = "music_station_waltz";
+                else if (shopService.IsUpgradeOwned("music_rainy_lofi"))
+                    selectedId = "music_rainy_lofi";
+                else if (shopService.IsUpgradeOwned("music_midnight_jazz"))
+                    selectedId = "music_midnight_jazz";
+            }
+
+            SelectVinylTrack(selectedId);
         }
 
         public void PlayTrainPass() => PlayOneShotSafe(trainPassSfx, 0.9f);
