@@ -58,12 +58,21 @@ namespace NightPlatform.UI
         [SerializeField] private Sprite uiWhiteSprite;
         [SerializeField] private Sprite ingredientTileSprite;
 
-        private static readonly Color ActiveTabBrassColor = new Color(1.00f, 0.88f, 0.58f, 1f);
-        private static readonly Color InactiveTabWoodColor = new Color(0.54f, 0.44f, 0.36f, 0.92f);
-        private static readonly Color ActiveTabTextColor = new Color(1.00f, 0.949f, 0.824f, 1f); // #FFF2D2
-        private static readonly Color InactiveTabTextColor = new Color(0.796f, 0.733f, 0.627f, 1f); // #CBBBA0
+        [Header("Physical Oak Spice Shelf (Optional)")]
+        [SerializeField] private Sprite brassNameplateSprite;
+        [SerializeField] private bool usePhysicalJarTiles = false;
+
+        private static readonly Color ActiveTabBrassColor = new Color(0.902f, 0.702f, 0.306f, 1f);  // #E6B34E
+        private static readonly Color InactiveTabWoodColor = new Color(0.243f, 0.157f, 0.102f, 1f); // #3E281A
+        private static readonly Color ActiveTabTextColor = new Color(0.141f, 0.082f, 0.039f, 1f);   // #24150A
+        private static readonly Color InactiveTabTextColor = new Color(0.933f, 0.863f, 0.753f, 1f); // #EEDCC0
         private static readonly Color ServeReadyEmeraldColor = new Color(0.22f, 0.60f, 0.42f, 1f);
         private static readonly Color ServeDisabledBronzeColor = new Color(0.32f, 0.24f, 0.17f, 0.88f);
+        private static readonly Color BrassNameplateTextColor = new Color(1.00f, 0.953f, 0.839f, 1f); // #FFF3D6
+        private static readonly Color BrassNameplateFallbackColor = new Color(0.36f, 0.24f, 0.12f, 0.95f);
+        private static readonly Color JarHighlightGoldenTint = new Color(1.00f, 0.93f, 0.74f, 1f);
+        private static readonly Color JarPressedAmberTint = new Color(0.86f, 0.70f, 0.46f, 1f);
+        private static readonly Color JarDisabledTint = new Color(0.55f, 0.52f, 0.48f, 0.65f);
 
         private readonly List<Button> _spawnedButtons = new List<Button>();
         private Font _cachedFont;
@@ -420,6 +429,9 @@ namespace NightPlatform.UI
 
         private Button CreateIngredientButton(Transform parent, IngredientSO ing)
         {
+            if (usePhysicalJarTiles)
+                return CreatePhysicalJarButton(parent, ing);
+
             var go = new GameObject($"Btn_{ing.id}", typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
             go.transform.SetParent(parent, false);
 
@@ -522,6 +534,138 @@ namespace NightPlatform.UI
             colors.highlightedColor = new Color(1.08f, 1.04f, 0.96f, 1f);
             colors.pressedColor = new Color(0.82f, 0.78f, 0.72f, 1f);
             colors.disabledColor = new Color(0.55f, 0.55f, 0.55f, 0.65f);
+            btn.colors = colors;
+
+            IngredientSO captured = ing;
+            btn.onClick.AddListener(() => OnIngredientClicked?.Invoke(captured));
+            return btn;
+        }
+
+        private Button CreatePhysicalJarButton(Transform parent, IngredientSO ing)
+        {
+            var go = new GameObject($"Btn_{ing.id}", typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
+            go.transform.SetParent(parent, false);
+
+            var layout = go.GetComponent<LayoutElement>();
+            layout.minWidth = 148f;
+            layout.minHeight = 112f;
+            layout.preferredWidth = 172f;
+            layout.preferredHeight = 116f;
+
+            // Transparent full-cell raycast target so the illustrated jar stands directly on the oak shelf
+            var bg = go.GetComponent<Image>();
+            if (uiWhiteSprite != null) bg.sprite = uiWhiteSprite;
+            bg.color = Color.clear;
+            bg.raycastTarget = true;
+
+            Graphic buttonTargetGraphic;
+            if (ing.icon != null)
+            {
+                var iconGo = new GameObject("Icon", typeof(RectTransform), typeof(Image));
+                iconGo.transform.SetParent(go.transform, false);
+                var iconRt = iconGo.GetComponent<RectTransform>();
+                iconRt.anchorMin = new Vector2(0.04f, 0.26f);
+                iconRt.anchorMax = new Vector2(0.96f, 1.00f);
+                iconRt.offsetMin = Vector2.zero;
+                iconRt.offsetMax = new Vector2(0f, -2f);
+
+                var iconImg = iconGo.GetComponent<Image>();
+                iconImg.sprite = ing.icon;
+                iconImg.preserveAspect = true;
+                iconImg.color = Color.white;
+                iconImg.raycastTarget = false;
+                buttonTargetGraphic = iconImg;
+            }
+            else
+            {
+                var badgeFrameGo = new GameObject("SwatchBadge", typeof(RectTransform), typeof(Image));
+                badgeFrameGo.transform.SetParent(go.transform, false);
+                var frameRt = badgeFrameGo.GetComponent<RectTransform>();
+                frameRt.anchorMin = new Vector2(0.5f, 0.63f);
+                frameRt.anchorMax = new Vector2(0.5f, 0.63f);
+                frameRt.pivot = new Vector2(0.5f, 0.5f);
+                frameRt.sizeDelta = new Vector2(58f, 44f);
+                frameRt.anchoredPosition = Vector2.zero;
+
+                var frameImg = badgeFrameGo.GetComponent<Image>();
+                if (uiWhiteSprite != null) frameImg.sprite = uiWhiteSprite;
+                frameImg.color = new Color(0.76f, 0.58f, 0.28f, 0.92f);
+                frameImg.raycastTarget = false;
+                buttonTargetGraphic = frameImg;
+
+                var swatchFillGo = new GameObject("SwatchFill", typeof(RectTransform), typeof(Image));
+                swatchFillGo.transform.SetParent(badgeFrameGo.transform, false);
+                var fillRt = swatchFillGo.GetComponent<RectTransform>();
+                fillRt.anchorMin = Vector2.zero;
+                fillRt.anchorMax = Vector2.one;
+                fillRt.offsetMin = new Vector2(3f, 3f);
+                fillRt.offsetMax = new Vector2(-3f, -3f);
+
+                var swatchImg = swatchFillGo.GetComponent<Image>();
+                if (uiWhiteSprite != null) swatchImg.sprite = uiWhiteSprite;
+                swatchImg.color = ing.layerColor;
+                swatchImg.raycastTarget = false;
+            }
+
+            // Brushed-brass nameplate along the bottom 26% of the jar slot
+            var nameplateGo = new GameObject("BrassNameplate", typeof(RectTransform), typeof(Image));
+            nameplateGo.transform.SetParent(go.transform, false);
+            var nameplateRt = nameplateGo.GetComponent<RectTransform>();
+            nameplateRt.anchorMin = new Vector2(0.02f, 0.00f);
+            nameplateRt.anchorMax = new Vector2(0.98f, 0.26f);
+            nameplateRt.offsetMin = Vector2.zero;
+            nameplateRt.offsetMax = Vector2.zero;
+
+            var nameplateImg = nameplateGo.GetComponent<Image>();
+            if (brassNameplateSprite != null)
+            {
+                nameplateImg.sprite = brassNameplateSprite;
+                nameplateImg.type = Image.Type.Sliced;
+                nameplateImg.color = Color.white;
+            }
+            else
+            {
+                if (uiWhiteSprite != null) nameplateImg.sprite = uiWhiteSprite;
+                nameplateImg.color = BrassNameplateFallbackColor;
+            }
+            nameplateImg.raycastTarget = false;
+
+            var labelGo = new GameObject("Label", typeof(RectTransform), typeof(Text));
+            labelGo.transform.SetParent(nameplateGo.transform, false);
+            var labelRt = labelGo.GetComponent<RectTransform>();
+            labelRt.anchorMin = Vector2.zero;
+            labelRt.anchorMax = Vector2.one;
+            labelRt.offsetMin = new Vector2(6f, 2f);
+            labelRt.offsetMax = new Vector2(-6f, -2f);
+
+            var text = labelGo.GetComponent<Text>();
+            text.font = _cachedFont != null ? _cachedFont : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            text.fontSize = 16;
+            text.fontStyle = FontStyle.Bold;
+            text.resizeTextForBestFit = true;
+            text.resizeTextMinSize = 13;
+            text.resizeTextMaxSize = 18;
+            text.alignment = TextAnchor.MiddleCenter;
+            text.color = BrassNameplateTextColor;
+            text.horizontalOverflow = HorizontalWrapMode.Wrap;
+            text.verticalOverflow = VerticalWrapMode.Truncate;
+            text.raycastTarget = false;
+            text.text = ing.displayName;
+
+            var shadow = labelGo.AddComponent<Shadow>();
+            shadow.effectColor = new Color(0.10f, 0.06f, 0.02f, 0.85f);
+            shadow.effectDistance = new Vector2(0f, -1f);
+
+            var btn = go.GetComponent<Button>();
+            btn.targetGraphic = buttonTargetGraphic;
+            var colors = btn.colors;
+            colors.normalColor = Color.white;
+            colors.highlightedColor = JarHighlightGoldenTint;
+            colors.pressedColor = JarPressedAmberTint;
+            colors.selectedColor = Color.white;
+            colors.disabledColor = JarDisabledTint;
+            colors.colorMultiplier = 1f;
+            colors.fadeDuration = 0.08f;
             btn.colors = colors;
 
             IngredientSO captured = ing;
