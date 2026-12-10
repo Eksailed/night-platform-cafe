@@ -20,7 +20,7 @@ MonoBehaviour:
   type: 1
   cost: 240
   targetId: steamer_mk2
-  icon: {fileID: 0}
+  icon: {fileID: 21300000, guid: 0d6827a6ec3e6904d998bf00ed6c807e, type: 3}
   tipBonusPercent: 0.04
   brewSweetSpotBonus: 0.08
   isStoryOnly: 0

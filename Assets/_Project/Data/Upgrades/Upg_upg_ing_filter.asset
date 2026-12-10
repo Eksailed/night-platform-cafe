@@ -19,7 +19,7 @@ MonoBehaviour:
   type: 0
   cost: 140
   targetId: base_filter
-  icon: {fileID: 0}
+  icon: {fileID: 21300000, guid: 586a497da9406ef4eb674dee275c606d, type: 3}
   tipBonusPercent: 0
   brewSweetSpotBonus: 0
   isStoryOnly: 0

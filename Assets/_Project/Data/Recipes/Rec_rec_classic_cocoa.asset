@@ -22,4 +22,4 @@ MonoBehaviour:
   requiresIce: 0
   requiredAddIns: []
   basePrice: 140
-  cupSprite: {fileID: 0}
+  cupSprite: {fileID: 21300000, guid: 90b51825e82ca1b489cf66f67be18f76, type: 3}

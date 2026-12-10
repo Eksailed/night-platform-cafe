@@ -20,7 +20,7 @@ MonoBehaviour:
   type: 2
   cost: 250
   targetId: decor_curtains
-  icon: {fileID: 0}
+  icon: {fileID: 21300000, guid: db297704b9ae91840bd5f1fd2c3c1cfd, type: 3}
   tipBonusPercent: 0.05
   brewSweetSpotBonus: 0
   isStoryOnly: 0

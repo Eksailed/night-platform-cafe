@@ -21,7 +21,7 @@ MonoBehaviour:
   type: 3
   cost: 0
   targetId: reward_vinyl_ilya
-  icon: {fileID: 0}
+  icon: {fileID: 21300000, guid: c4983cc6f78230649bcd11627b2524c6, type: 3}
   tipBonusPercent: 0.04
   brewSweetSpotBonus: 0
   isStoryOnly: 1

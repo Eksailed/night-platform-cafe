@@ -29,6 +29,7 @@ namespace NightPlatform.Editor
         private const string UiArtDir = ProjectRoot + "/Art/UI";
         private const string BrassUiDir = UiArtDir + "/Brass";
         private const string IconsUiDir = UiArtDir + "/Icons";
+        private const string DrinksUiDir = UiArtDir + "/Drinks";
         private const string WhiteSpritePath = UiArtDir + "/ui_white.png";
 
         // Cozy Vintage Railway Brass & Warm Wood Palette
@@ -50,6 +51,7 @@ namespace NightPlatform.Editor
         private static Sprite _whiteSprite;
         private static Dictionary<string, Sprite> _brassSprites = new Dictionary<string, Sprite>();
         private static Dictionary<string, Sprite> _iconSprites = new Dictionary<string, Sprite>();
+        private static Dictionary<string, Sprite> _drinkSprites = new Dictionary<string, Sprite>();
 
         [MenuItem("NightPlatform/Generate All Content & Scenes")]
         public static void BuildAllFromMenu()
@@ -71,6 +73,7 @@ namespace NightPlatform.Editor
             _whiteSprite = EnsureWhiteSprite();
             _brassSprites = ImportAndLoadBrassUiSprites();
             _iconSprites = ImportAndLoadIconSprites();
+            _drinkSprites = ImportAndLoadDrinkSprites();
             var artSprites = ImportAndLoadGeneratedArt();
 
             var ingredients = GenerateIngredients();
@@ -185,6 +188,11 @@ namespace NightPlatform.Editor
                 { "ui_parchment_row", new Vector4(24, 20, 24, 20) },
                 { "ui_wood_tile_btn", new Vector4(20, 20, 20, 20) },
                 { "ui_journal_cover", new Vector4(40, 40, 40, 40) },
+                { "ui_oak_clipboard", new Vector4(48, 48, 48, 96) },
+                { "ui_door_sign_pause", new Vector4(44, 44, 44, 72) },
+                { "ui_oak_shelf_ledge", new Vector4(16, 12, 16, 12) },
+                { "ui_brass_nameplate", new Vector4(18, 12, 18, 12) },
+                { "ui_ribbon_tab", new Vector4(16, 12, 16, 12) },
             };
 
             var dict = new Dictionary<string, Sprite>();
@@ -223,6 +231,24 @@ namespace NightPlatform.Editor
             return dict;
         }
 
+        private static Dictionary<string, Sprite> ImportAndLoadDrinkSprites()
+        {
+            var dict = new Dictionary<string, Sprite>();
+            if (!Directory.Exists(DrinksUiDir))
+                return dict;
+
+            string[] files = Directory.GetFiles(DrinksUiDir, "*.png", SearchOption.TopDirectoryOnly);
+            for (int i = 0; i < files.Length; i++)
+            {
+                string assetPath = files[i].Replace('\\', '/');
+                ConfigureSpriteImporter(assetPath, Vector4.zero);
+                Sprite sprite = AssetDatabase.LoadAssetAtPath<Sprite>(assetPath);
+                if (sprite != null)
+                    dict[Path.GetFileNameWithoutExtension(assetPath)] = sprite;
+            }
+            return dict;
+        }
+
         private static Sprite GetBrass(string key)
         {
             return _brassSprites != null && _brassSprites.TryGetValue(key, out Sprite s) && s != null ? s : _whiteSprite;
@@ -231,6 +257,11 @@ namespace NightPlatform.Editor
         private static Sprite GetIcon(string key)
         {
             return _iconSprites != null && _iconSprites.TryGetValue(key, out Sprite s) ? s : null;
+        }
+
+        private static Sprite GetDrink(string key)
+        {
+            return _drinkSprites != null && _drinkSprites.TryGetValue(key, out Sprite s) ? s : null;
         }
 
         private static void ConfigureSpriteImporter(string assetPath, Vector4 border = default)
@@ -343,9 +374,6 @@ namespace NightPlatform.Editor
 
         private static Sprite ResolveIngredientIcon(string id, IngredientCategory cat)
         {
-            if (cat == IngredientCategory.Pastry)
-                return GetIcon("ico_pastry");
-
             switch (id)
             {
                 case "base_espresso": return GetIcon("ico_espresso");
@@ -366,7 +394,10 @@ namespace NightPlatform.Editor
                 case "addin_ginger": return GetIcon("ico_ginger");
                 case "addin_mint": return GetIcon("ico_mint");
                 case "addin_citrus": return GetIcon("ico_citrus");
-                default: return GetIcon("ico_espresso");
+                case "pastry_croissant": return GetIcon("ico_pastry");
+                case "pastry_cinnamon_bun": return GetIcon("ico_cinnamon_bun") ?? GetIcon("ico_pastry");
+                case "pastry_lemon_cake": return GetIcon("ico_lemon_cake") ?? GetIcon("ico_pastry");
+                default: return cat == IngredientCategory.Pastry ? GetIcon("ico_pastry") : GetIcon("ico_espresso");
             }
         }
 
@@ -392,6 +423,7 @@ namespace NightPlatform.Editor
                 r.requiredAddIns = new List<IngredientSO>();
                 for (int i = 0; i < addIns.Length; i++)
                     r.requiredAddIns.Add(ing[addIns[i]]);
+                r.cupSprite = ResolveRecipeDrinkSprite(id, baseId, liqId, ice);
                 EditorUtility.SetDirty(r);
                 list.Add(r);
             }
@@ -435,6 +467,35 @@ namespace NightPlatform.Editor
             Add("rec_iced_citrus_tea", "Холодный цитрусовый чай", "Освежающий зелёный чай со льдом, цедрой и мятой.", "base_green_tea", "liq_water", true, 185, "addin_citrus", "addin_mint");
 
             return list;
+        }
+
+        private static Sprite ResolveRecipeDrinkSprite(string recipeId, string baseId, string liqId, bool requiresIce)
+        {
+            if (baseId == "base_cocoa")
+                return GetDrink("drink_cocoa");
+
+            if (baseId == "base_black_tea" || baseId == "base_green_tea")
+            {
+                if (requiresIce) return GetDrink("drink_iced_tea");
+                return baseId == "base_green_tea" ? GetDrink("drink_green_tea") : GetDrink("drink_black_tea");
+            }
+
+            if (requiresIce)
+                return GetDrink("drink_iced_coffee");
+
+            if (recipeId.Contains("raf") || liqId == "liq_cream")
+                return GetDrink("drink_raf");
+
+            if (recipeId.Contains("cappuccino") || liqId == "liq_foam")
+                return GetDrink("drink_cappuccino");
+
+            if (recipeId.Contains("latte") || liqId == "liq_milk" || liqId == "liq_oat_milk")
+                return GetDrink("drink_latte");
+
+            if (recipeId == "rec_espresso")
+                return GetDrink("drink_espresso");
+
+            return GetDrink("drink_americano");
         }
 
         #endregion
@@ -957,6 +1018,7 @@ namespace NightPlatform.Editor
                 u.type = type;
                 u.cost = cost;
                 u.targetId = targetId;
+                u.icon = ResolveUpgradeIcon(id, targetId);
                 u.tipBonusPercent = tipBonus;
                 u.brewSweetSpotBonus = sweetBonus;
                 u.isStoryOnly = storyOnly;
@@ -996,6 +1058,40 @@ namespace NightPlatform.Editor
             Add("reward_vinyl_ilya", "Авторская пластинка Ильи", "Подарок уличного музыканта на 3-й встрече.", UpgradeType.Music, 0, "reward_vinyl_ilya", 0.04f, 0f, true);
 
             return list;
+        }
+
+        private static Sprite ResolveUpgradeIcon(string id, string targetId)
+        {
+            // Ingredient unlocks share the exact same realistic icons as the counter spice shelf
+            switch (targetId)
+            {
+                case "ice": return GetIcon("ico_ice");
+                case "base_filter": return GetIcon("ico_filter");
+                case "base_green_tea": return GetIcon("ico_green_tea");
+                case "liq_oat_milk": return GetIcon("ico_oat_milk");
+                case "liq_cream": return GetIcon("ico_cream");
+                case "addin_caramel": return GetIcon("ico_caramel");
+                case "addin_cardamom": return GetIcon("ico_cardamom");
+                case "addin_ginger": return GetIcon("ico_ginger");
+                case "addin_mint": return GetIcon("ico_mint");
+                case "addin_citrus": return GetIcon("ico_citrus");
+            }
+
+            switch (id)
+            {
+                case "equip_grinder_mk2": return GetIcon("ico_upg_grinder");
+                case "equip_steamer_mk2": return GetIcon("ico_upg_steamer");
+                case "equip_pastry_case": return GetIcon("ico_upg_pastry_case") ?? GetIcon("ico_pastry");
+                case "equip_vinyl_player": return GetIcon("ico_upg_vinyl");
+                case "music_midnight_jazz": return GetIcon("ico_upg_vinyl");
+                case "reward_vinyl_ilya": return GetIcon("ico_upg_vinyl");
+                case "decor_fairy_lights": return GetIcon("ico_upg_lights");
+                case "decor_plants": return GetIcon("ico_upg_plants");
+                case "decor_neon_sign": return GetIcon("ico_upg_neon");
+                case "decor_curtains": return GetIcon("ico_upg_curtains");
+                case "reward_station_cat": return GetIcon("ico_star");
+                default: return GetIcon("ico_shop");
+            }
         }
 
         #endregion
@@ -1094,6 +1190,7 @@ namespace NightPlatform.Editor
             artSprites = ImportAndLoadGeneratedArt();
             _brassSprites = ImportAndLoadBrassUiSprites();
             _iconSprites = ImportAndLoadIconSprites();
+            _drinkSprites = ImportAndLoadDrinkSprites();
             _whiteSprite = AssetDatabase.LoadAssetAtPath<Sprite>(WhiteSpritePath);
 
             // Camera
@@ -1336,6 +1433,7 @@ namespace NightPlatform.Editor
             artSprites = ImportAndLoadGeneratedArt();
             _brassSprites = ImportAndLoadBrassUiSprites();
             _iconSprites = ImportAndLoadIconSprites();
+            _drinkSprites = ImportAndLoadDrinkSprites();
             _whiteSprite = AssetDatabase.LoadAssetAtPath<Sprite>(WhiteSpritePath);
 
             // 1. Camera
@@ -2090,7 +2188,7 @@ namespace NightPlatform.Editor
             cupFlavorTxt.rectTransform.offsetMin = Vector2.zero;
             cupFlavorTxt.rectTransform.offsetMax = Vector2.zero;
 
-            // ====== RIGHT (0.64..1.00): WARM OAK & BRASS SPICE/SYRUP SHELF WITH 4 CATEGORY TABS ======
+            // ====== RIGHT (0.64..1.00): VARIANT A PHYSICAL 2-TIER OAK SPICE RACK ======
             var shelfFrame = CreateImage(panel.transform, "OakIngredientShelf", Color.white, GetBrass("ui_brass_modal_panel"));
             shelfFrame.type = Image.Type.Sliced;
             shelfFrame.rectTransform.anchorMin = new Vector2(0.635f, 0.02f);
@@ -2099,19 +2197,19 @@ namespace NightPlatform.Editor
             shelfFrame.rectTransform.offsetMax = Vector2.zero;
 
             var shelfVlg = shelfFrame.gameObject.AddComponent<VerticalLayoutGroup>();
-            shelfVlg.padding = new RectOffset(22, 22, 20, 20);
-            shelfVlg.spacing = 10f;
+            shelfVlg.padding = new RectOffset(20, 20, 16, 16);
+            shelfVlg.spacing = 8f;
             shelfVlg.childControlWidth = true;
             shelfVlg.childControlHeight = true;
             shelfVlg.childForceExpandWidth = true;
             shelfVlg.childForceExpandHeight = false;
 
-            // 4 Brass-Oak Category Tabs
+            // 4 Slim Ribbon Category Tabs
             var tabsRow = new GameObject("CategoryTabsRow", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
             tabsRow.transform.SetParent(shelfFrame.transform, false);
             var tabsLe = tabsRow.GetComponent<LayoutElement>();
-            tabsLe.minHeight = 56f;
-            tabsLe.preferredHeight = 56f;
+            tabsLe.minHeight = 46f;
+            tabsLe.preferredHeight = 46f;
             tabsLe.flexibleHeight = 0f;
             var tHlg = tabsRow.GetComponent<HorizontalLayoutGroup>();
             tHlg.spacing = 6f;
@@ -2125,13 +2223,31 @@ namespace NightPlatform.Editor
             var (tabAddInsBtn, _) = CreateShelfTabButton(tabsRow.transform, "TabAddIns", "Специи");
             var (tabPastryBtn, _) = CreateShelfTabButton(tabsRow.transform, "TabPastry", "Выпечка");
 
-            // Grid container slot holding the 4 switchable shelf category grids
+            // Grid container slot holding two physical oak shelf ledges + the 4 switchable jar grids
             var shelfBody = new GameObject("ShelfCategoryBody", typeof(RectTransform), typeof(LayoutElement));
             shelfBody.transform.SetParent(shelfFrame.transform, false);
             var shelfBodyLe = shelfBody.GetComponent<LayoutElement>();
-            shelfBodyLe.minHeight = 200f;
-            shelfBodyLe.preferredHeight = 260f;
+            shelfBodyLe.minHeight = 220f;
+            shelfBodyLe.preferredHeight = 290f;
             shelfBodyLe.flexibleHeight = 1f;
+
+            // Physical horizontal oak shelf planks sitting beneath Row 1 and Row 2 of realistic jars
+            Sprite ledgeSprite = GetBrass("ui_oak_shelf_ledge");
+            var upperLedge = CreateImage(shelfBody.transform, "OakShelfLedge_Upper", Color.white, ledgeSprite);
+            upperLedge.type = ledgeSprite != _whiteSprite ? Image.Type.Sliced : Image.Type.Simple;
+            upperLedge.raycastTarget = false;
+            upperLedge.rectTransform.anchorMin = new Vector2(0.01f, 0.45f);
+            upperLedge.rectTransform.anchorMax = new Vector2(0.99f, 0.54f);
+            upperLedge.rectTransform.offsetMin = Vector2.zero;
+            upperLedge.rectTransform.offsetMax = Vector2.zero;
+
+            var lowerLedge = CreateImage(shelfBody.transform, "OakShelfLedge_Lower", Color.white, ledgeSprite);
+            lowerLedge.type = ledgeSprite != _whiteSprite ? Image.Type.Sliced : Image.Type.Simple;
+            lowerLedge.raycastTarget = false;
+            lowerLedge.rectTransform.anchorMin = new Vector2(0.01f, 0.00f);
+            lowerLedge.rectTransform.anchorMax = new Vector2(0.99f, 0.09f);
+            lowerLedge.rectTransform.offsetMin = Vector2.zero;
+            lowerLedge.rectTransform.offsetMax = Vector2.zero;
 
             var (basesRoot, baseGrid) = CreateShelfGridPanel(shelfBody.transform, "BasesShelfGrid");
             var (liquidsRoot, liquidGrid) = CreateShelfGridPanel(shelfBody.transform, "LiquidsShelfGrid");
@@ -2179,31 +2295,85 @@ namespace NightPlatform.Editor
             so.FindProperty("serveButton").objectReferenceValue = serveBtn;
             so.FindProperty("uiWhiteSprite").objectReferenceValue = _whiteSprite;
             so.FindProperty("ingredientTileSprite").objectReferenceValue = GetBrass("ui_wood_tile_btn");
+            so.FindProperty("brassNameplateSprite").objectReferenceValue = GetBrass("ui_brass_nameplate");
+            so.FindProperty("usePhysicalJarTiles").boolValue = true;
             so.ApplyModifiedPropertiesWithoutUndo();
             return view;
         }
 
         private static ShopOverlayView BuildShopOverlay(Transform parent)
         {
+            // Variant A (Oak Clipboard + Cream Parchment Invoice) + Variant B (4 Category Filter Tabs)
             var root = CreateModalBackdrop(parent, "ShopOverlayRoot");
-            var card = CreateModalCard(root.transform, 1380f, 900f);
 
-            var title = CreateText(card.transform, "Title", "Подготовка к смене", 34, FontStyle.Bold, ColAmberSoft, TextAnchor.MiddleLeft);
-            SetLayoutHeight(title.gameObject, 44f);
+            Sprite clipboardSp = GetBrass("ui_oak_clipboard");
+            var cardImg = CreateImage(root.transform, "OakClipboardCard", Color.white, clipboardSp);
+            cardImg.type = clipboardSp != _whiteSprite ? Image.Type.Sliced : Image.Type.Simple;
+            var cardRt = cardImg.rectTransform;
+            cardRt.anchorMin = new Vector2(0.5f, 0.5f);
+            cardRt.anchorMax = new Vector2(0.5f, 0.5f);
+            cardRt.pivot = new Vector2(0.5f, 0.5f);
+            cardRt.sizeDelta = new Vector2(1420f, 940f);
 
-            var subtitle = CreateText(card.transform, "Subtitle", "Прогноз погоды и новости станции", 21, FontStyle.Normal, ColCream, TextAnchor.UpperLeft);
-            SetLayoutHeight(subtitle.gameObject, 54f);
+            var vlg = cardImg.gameObject.AddComponent<VerticalLayoutGroup>();
+            vlg.padding = new RectOffset(56, 56, 114, 42);
+            vlg.spacing = 10f;
+            vlg.childControlWidth = true;
+            vlg.childControlHeight = true;
+            vlg.childForceExpandWidth = true;
+            vlg.childForceExpandHeight = false;
 
-            var wallet = CreateText(card.transform, "Wallet", "Касса: ₽ 250", 25, FontStyle.Bold, new Color(0.76f, 0.94f, 0.72f), TextAnchor.MiddleLeft);
-            SetLayoutHeight(wallet.gameObject, 36f);
+            // Header Row: Sepia Ink Title (left) + Forest-Green Wallet Stamp (right)
+            var headerRow = new GameObject("HeaderRow", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
+            headerRow.transform.SetParent(cardImg.transform, false);
+            SetLayoutHeight(headerRow, 42f);
+            var hHlg = headerRow.GetComponent<HorizontalLayoutGroup>();
+            hHlg.spacing = 14f;
+            hHlg.childAlignment = TextAnchor.MiddleLeft;
+            hHlg.childControlWidth = true;
+            hHlg.childControlHeight = true;
+            hHlg.childForceExpandWidth = false;
 
-            var itemsContent = CreateVerticalScrollList(card.transform, "ShopItemsScroll");
+            var title = CreateText(headerRow.transform, "Title", "Подготовка к смене", 31, FontStyle.Bold, ColInkSepia, TextAnchor.MiddleLeft);
+            title.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
 
-            var simplifiedToggle = CreateToggle(card.transform, "SimplifiedToggle", "Упрощённая варка (идеальный пролив одним тапом)", 54f);
+            var wallet = CreateText(headerRow.transform, "Wallet", "Касса: ₽ 250", 26, FontStyle.Bold, new Color(0.11f, 0.42f, 0.22f, 1f), TextAnchor.MiddleRight);
+            var walletLe = wallet.gameObject.AddComponent<LayoutElement>();
+            walletLe.minWidth = 260f;
+            walletLe.preferredWidth = 300f;
+
+            var subtitle = CreateText(cardImg.transform, "Subtitle", "Прогноз погоды и новости станции", 19, FontStyle.Italic, ColInkWarm, TextAnchor.UpperLeft);
+            SetLayoutHeight(subtitle.gameObject, 42f);
+
+            // Variant B: 4 Category Filter Tabs (Все / Ингредиенты / Оборудование / Декор)
+            var tabsRow = new GameObject("ShopCategoryTabsRow", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
+            tabsRow.transform.SetParent(cardImg.transform, false);
+            SetLayoutHeight(tabsRow, 48f);
+            var tabsHlg = tabsRow.GetComponent<HorizontalLayoutGroup>();
+            tabsHlg.spacing = 10f;
+            tabsHlg.childControlWidth = true;
+            tabsHlg.childControlHeight = true;
+            tabsHlg.childForceExpandWidth = true;
+            tabsHlg.childForceExpandHeight = true;
+
+            var (tabAllBtn, _) = CreateRibbonFilterTabButton(tabsRow.transform, "TabAll", "Все товары", 18);
+            var (tabIngBtn, _) = CreateRibbonFilterTabButton(tabsRow.transform, "TabIngredients", "Ингредиенты", 18);
+            var (tabEquipBtn, _) = CreateRibbonFilterTabButton(tabsRow.transform, "TabEquipment", "Оборудование", 18);
+            var (tabDecorBtn, _) = CreateRibbonFilterTabButton(tabsRow.transform, "TabDecor", "Декор и музыка", 18);
+
+            // 2-Column Supply Card Grid ScrollRect
+            var itemsContent = CreateTwoColumnGridScrollList(
+                cardImg.transform,
+                "ShopItemsScroll",
+                new Vector2(620f, 168f),
+                new Vector2(16f, 12f),
+                new Color(0.76f, 0.68f, 0.56f, 0.28f));
+
+            var simplifiedToggle = CreateToggle(cardImg.transform, "SimplifiedToggle", "Упрощённая варка (идеальный пролив одним тапом)", 48f, ColInkSepia);
 
             var footer = new GameObject("Footer", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
-            footer.transform.SetParent(card.transform, false);
-            SetLayoutHeight(footer, 96f);
+            footer.transform.SetParent(cardImg.transform, false);
+            SetLayoutHeight(footer, 78f);
             var fHlg = footer.GetComponent<HorizontalLayoutGroup>();
             fHlg.spacing = 18f;
             fHlg.childControlWidth = true;
@@ -2211,8 +2381,16 @@ namespace NightPlatform.Editor
             fHlg.childForceExpandWidth = true;
             fHlg.childForceExpandHeight = true;
 
-            var (startBtn, _) = CreateButton(footer.transform, "StartShiftButton", "Открыть смену (22:00) →", ColAmber, 96f, 27);
-            var (closeBtn, _) = CreateButton(footer.transform, "CloseShopButton", "Закрыть", ColWoodMid, 96f, 25);
+            var (startBtn, _) = CreateButton(footer.transform, "StartShiftButton", "Открыть смену (22:00) →", ColAmber, 78f, 26, "ui_enamel_btn_amber");
+            var waxDecor = CreateImage(startBtn.transform, "WaxSealAccent", Color.white, GetBrass("ui_wax_seal"));
+            waxDecor.raycastTarget = false;
+            waxDecor.preserveAspect = true;
+            waxDecor.rectTransform.anchorMin = new Vector2(0.02f, 0.08f);
+            waxDecor.rectTransform.anchorMax = new Vector2(0.09f, 0.92f);
+            waxDecor.rectTransform.offsetMin = Vector2.zero;
+            waxDecor.rectTransform.offsetMax = Vector2.zero;
+
+            var (closeBtn, _) = CreateButton(footer.transform, "CloseShopButton", "Закрыть", ColWoodMid, 78f, 24, "ui_enamel_btn_crimson");
 
             root.SetActive(false);
 
@@ -2230,20 +2408,194 @@ namespace NightPlatform.Editor
             so.FindProperty("rowCardSprite").objectReferenceValue = GetBrass("ui_parchment_row");
             so.FindProperty("actionButtonSprite").objectReferenceValue = GetBrass("ui_enamel_btn_green");
             so.FindProperty("rowTextColor").colorValue = ColInkSepia;
+            so.FindProperty("tabAllButton").objectReferenceValue = tabAllBtn;
+            so.FindProperty("tabIngredientsButton").objectReferenceValue = tabIngBtn;
+            so.FindProperty("tabEquipmentButton").objectReferenceValue = tabEquipBtn;
+            so.FindProperty("tabDecorButton").objectReferenceValue = tabDecorBtn;
+            so.FindProperty("useTwoColumnCardGrid").boolValue = true;
+            so.FindProperty("ownedBadgeSprite").objectReferenceValue = GetBrass("ui_wax_seal");
             so.ApplyModifiedPropertiesWithoutUndo();
             return view;
         }
 
         private static RecipeBookOverlayView BuildRecipeBookOverlay(Transform parent)
         {
+            // Variant A: Open Two-Page Barista Recipe Book
             var root = CreateModalBackdrop(parent, "RecipeBookOverlayRoot");
-            var card = CreateModalCard(root.transform, 1340f, 860f);
 
-            var progress = CreateText(card.transform, "ProgressText", "Книга рецептов", 34, FontStyle.Bold, ColAmberSoft, TextAnchor.MiddleLeft);
-            SetLayoutHeight(progress.gameObject, 48f);
+            Sprite coverSp = GetBrass("ui_journal_cover");
+            var cover = CreateImage(root.transform, "RecipeBookCover", Color.white, coverSp);
+            cover.type = coverSp != _whiteSprite ? Image.Type.Sliced : Image.Type.Simple;
+            var coverRt = cover.rectTransform;
+            coverRt.anchorMin = new Vector2(0.5f, 0.5f);
+            coverRt.anchorMax = new Vector2(0.5f, 0.5f);
+            coverRt.pivot = new Vector2(0.5f, 0.5f);
+            coverRt.sizeDelta = new Vector2(1480f, 890f);
 
-            var listContent = CreateVerticalScrollList(card.transform, "RecipesScroll");
-            var (closeBtn, _) = CreateButton(card.transform, "CloseBookButton", "Закрыть книгу", Color.white, 100f, 26, "ui_enamel_btn_crimson");
+            // ====== LEFT PARCHMENT PAGE: Progress + 5 Ribbon Category Tabs + Sepia Index + Close ======
+            var leftPage = CreateImage(cover.transform, "LeftRecipePage", Color.white, GetBrass("ui_journal_page_left"));
+            leftPage.rectTransform.anchorMin = new Vector2(0.025f, 0.045f);
+            leftPage.rectTransform.anchorMax = new Vector2(0.498f, 0.955f);
+            leftPage.rectTransform.offsetMin = Vector2.zero;
+            leftPage.rectTransform.offsetMax = Vector2.zero;
+
+            var leftVlg = leftPage.gameObject.AddComponent<VerticalLayoutGroup>();
+            leftVlg.padding = new RectOffset(36, 28, 28, 24);
+            leftVlg.spacing = 10f;
+            leftVlg.childControlWidth = true;
+            leftVlg.childControlHeight = true;
+            leftVlg.childForceExpandWidth = true;
+            leftVlg.childForceExpandHeight = false;
+
+            var progress = CreateText(leftPage.transform, "ProgressText", "Книга рецептов · Открыто 0 из 26", 25, FontStyle.Bold, ColInkSepia, TextAnchor.MiddleLeft);
+            SetLayoutHeight(progress.gameObject, 38f);
+
+            // 5 Ribbon Category Filter Tabs
+            var tabsRow = new GameObject("RecipeTabsRow", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
+            tabsRow.transform.SetParent(leftPage.transform, false);
+            SetLayoutHeight(tabsRow, 42f);
+            var tHlg = tabsRow.GetComponent<HorizontalLayoutGroup>();
+            tHlg.spacing = 6f;
+            tHlg.childControlWidth = true;
+            tHlg.childControlHeight = true;
+            tHlg.childForceExpandWidth = true;
+            tHlg.childForceExpandHeight = true;
+
+            var (tabAllBtn, _) = CreateRibbonFilterTabButton(tabsRow.transform, "TabRecAll", "Все", 16);
+            var (tabCoffeeBtn, _) = CreateRibbonFilterTabButton(tabsRow.transform, "TabRecCoffee", "Кофе", 16);
+            var (tabTeaBtn, _) = CreateRibbonFilterTabButton(tabsRow.transform, "TabRecTea", "Чай", 16);
+            var (tabIcedBtn, _) = CreateRibbonFilterTabButton(tabsRow.transform, "TabRecIced", "Айс", 16);
+            var (tabSigBtn, _) = CreateRibbonFilterTabButton(tabsRow.transform, "TabRecSignature", "Фирм.", 16);
+
+            var listContent = CreateVerticalScrollList(leftPage.transform, "RecipesScroll", new Color(0.76f, 0.68f, 0.56f, 0.24f));
+            var (closeBtn, _) = CreateButton(leftPage.transform, "CloseBookButton", "Закрыть книгу", Color.white, 64f, 23, "ui_enamel_btn_crimson");
+
+            // ====== RIGHT PARCHMENT PAGE: Illustrated Drink Preview + Ingredients + 5 Flavor Bars ======
+            var rightPage = CreateImage(cover.transform, "RightRecipePage", Color.white, GetBrass("ui_journal_page_right"));
+            rightPage.rectTransform.anchorMin = new Vector2(0.502f, 0.045f);
+            rightPage.rectTransform.anchorMax = new Vector2(0.975f, 0.955f);
+            rightPage.rectTransform.offsetMin = Vector2.zero;
+            rightPage.rectTransform.offsetMax = Vector2.zero;
+
+            var rightVlg = rightPage.gameObject.AddComponent<VerticalLayoutGroup>();
+            rightVlg.padding = new RectOffset(32, 36, 26, 24);
+            rightVlg.spacing = 10f;
+            rightVlg.childControlWidth = true;
+            rightVlg.childControlHeight = true;
+            rightVlg.childForceExpandWidth = true;
+            rightVlg.childForceExpandHeight = false;
+
+            // Framed Illustration Box
+            var artFrame = CreateImage(rightPage.transform, "DrinkIllustrationFrame", new Color(0.88f, 0.80f, 0.67f, 0.55f), GetBrass("ui_parchment_row"));
+            artFrame.type = Image.Type.Sliced;
+            SetLayoutHeight(artFrame.gameObject, 250f);
+
+            var detailCupImg = CreateImage(artFrame.transform, "DetailCupImage", Color.white, GetDrink("drink_espresso"));
+            detailCupImg.preserveAspect = true;
+            detailCupImg.rectTransform.anchorMin = new Vector2(0.14f, 0.06f);
+            detailCupImg.rectTransform.anchorMax = new Vector2(0.86f, 0.94f);
+            detailCupImg.rectTransform.offsetMin = Vector2.zero;
+            detailCupImg.rectTransform.offsetMax = Vector2.zero;
+
+            var unknownBadge = CreateText(artFrame.transform, "DetailUnknownBadge", "?", 74, FontStyle.Bold, ColAmberSoft, TextAnchor.MiddleCenter);
+            StretchFull(unknownBadge.rectTransform);
+            unknownBadge.gameObject.SetActive(false);
+
+            // Title & Price Row
+            var titleRow = new GameObject("DetailTitleRow", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
+            titleRow.transform.SetParent(rightPage.transform, false);
+            SetLayoutHeight(titleRow, 40f);
+            var dtHlg = titleRow.GetComponent<HorizontalLayoutGroup>();
+            dtHlg.spacing = 10f;
+            dtHlg.childControlWidth = true;
+            dtHlg.childControlHeight = true;
+            dtHlg.childForceExpandWidth = false;
+
+            var detailTitle = CreateText(titleRow.transform, "DetailTitle", "Эспрессо", 27, FontStyle.Bold, ColInkSepia, TextAnchor.MiddleLeft);
+            detailTitle.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+
+            var detailPrice = CreateText(titleRow.transform, "DetailPrice", "₽ 100", 25, FontStyle.Bold, new Color(0.58f, 0.30f, 0.08f, 1f), TextAnchor.MiddleRight);
+            var dpLe = detailPrice.gameObject.AddComponent<LayoutElement>();
+            dpLe.minWidth = 110f;
+            dpLe.preferredWidth = 130f;
+
+            var detailDesc = CreateText(rightPage.transform, "DetailDescription", "Выберите рецепт слева, чтобы изучить заметки бариста.", 18, FontStyle.Italic, ColInkWarm, TextAnchor.UpperLeft);
+            SetLayoutHeight(detailDesc.gameObject, 52f);
+
+            var ingHeader = CreateText(rightPage.transform, "IngredientsHeader", "СОСТАВ НАПИТКА", 15, FontStyle.Bold, new Color(0.48f, 0.32f, 0.14f, 1f), TextAnchor.MiddleLeft);
+            SetLayoutHeight(ingHeader.gameObject, 22f);
+
+            var ingGridGo = new GameObject("DetailIngredientsContainer", typeof(RectTransform), typeof(GridLayoutGroup), typeof(LayoutElement));
+            ingGridGo.transform.SetParent(rightPage.transform, false);
+            SetLayoutHeight(ingGridGo, 102f);
+            var ingGrid = ingGridGo.GetComponent<GridLayoutGroup>();
+            ingGrid.cellSize = new Vector2(284f, 44f);
+            ingGrid.spacing = new Vector2(10f, 8f);
+            ingGrid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            ingGrid.constraintCount = 2;
+
+            var flavHeader = CreateText(rightPage.transform, "FlavorHeader", "ПРОФИЛЬ ВКУСА", 15, FontStyle.Bold, new Color(0.48f, 0.32f, 0.14f, 1f), TextAnchor.MiddleLeft);
+            SetLayoutHeight(flavHeader.gameObject, 22f);
+
+            string[] flavorNames = { "Тепло", "Бодрость", "Сладость", "Пряность", "Мягкость" };
+            Color[] flavorColors =
+            {
+                new Color(0.84f, 0.38f, 0.18f, 1f),
+                new Color(0.52f, 0.32f, 0.16f, 1f),
+                new Color(0.88f, 0.62f, 0.20f, 1f),
+                new Color(0.74f, 0.34f, 0.22f, 1f),
+                new Color(0.62f, 0.50f, 0.32f, 1f),
+            };
+            var flavorFills = new List<Image>();
+            var flavorVals = new List<Text>();
+
+            for (int i = 0; i < flavorNames.Length; i++)
+            {
+                var fRow = new GameObject($"FlavorRow_{i}", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
+                fRow.transform.SetParent(rightPage.transform, false);
+                SetLayoutHeight(fRow, 28f);
+                var fHlg = fRow.GetComponent<HorizontalLayoutGroup>();
+                fHlg.spacing = 10f;
+                fHlg.childAlignment = TextAnchor.MiddleLeft;
+                fHlg.childControlWidth = true;
+                fHlg.childControlHeight = true;
+                fHlg.childForceExpandWidth = false;
+
+                var fLbl = CreateText(fRow.transform, "Label", flavorNames[i], 17, FontStyle.Bold, ColInkSepia, TextAnchor.MiddleLeft);
+                var fLblLe = fLbl.gameObject.AddComponent<LayoutElement>();
+                fLblLe.minWidth = 108f;
+                fLblLe.preferredWidth = 108f;
+
+                var track = CreateImage(fRow.transform, "Track", new Color(0.74f, 0.66f, 0.54f, 0.65f), _whiteSprite);
+                var trackLe = track.gameObject.AddComponent<LayoutElement>();
+                trackLe.flexibleWidth = 1f;
+                trackLe.minHeight = 16f;
+                trackLe.preferredHeight = 16f;
+
+                var fill = CreateImage(track.transform, "Fill", flavorColors[i], _whiteSprite);
+                StretchFull(fill.rectTransform);
+                fill.type = Image.Type.Filled;
+                fill.fillMethod = Image.FillMethod.Horizontal;
+                fill.fillOrigin = (int)Image.OriginHorizontal.Left;
+                fill.fillAmount = 0f;
+
+                var valTxt = CreateText(fRow.transform, "Value", "0/5", 16, FontStyle.Bold, ColInkWarm, TextAnchor.MiddleRight);
+                var valLe = valTxt.gameObject.AddComponent<LayoutElement>();
+                valLe.minWidth = 44f;
+                valLe.preferredWidth = 44f;
+
+                flavorFills.Add(fill);
+                flavorVals.Add(valTxt);
+            }
+
+            // Crimson satin ribbon bookmark draped down center spine
+            var ribbon = CreateImage(cover.transform, "RibbonBookmark", Color.white, GetBrass("ui_ribbon_bookmark"));
+            ribbon.raycastTarget = false;
+            ribbon.preserveAspect = true;
+            ribbon.rectTransform.anchorMin = new Vector2(0.478f, 0.72f);
+            ribbon.rectTransform.anchorMax = new Vector2(0.522f, 0.99f);
+            ribbon.rectTransform.offsetMin = Vector2.zero;
+            ribbon.rectTransform.offsetMax = Vector2.zero;
 
             root.SetActive(false);
 
@@ -2257,6 +2609,20 @@ namespace NightPlatform.Editor
             so.FindProperty("rowCardSprite").objectReferenceValue = GetBrass("ui_parchment_row");
             so.FindProperty("actionButtonSprite").objectReferenceValue = GetBrass("ui_enamel_btn_crimson");
             so.FindProperty("rowTextColor").colorValue = ColInkSepia;
+            so.FindProperty("tabAllButton").objectReferenceValue = tabAllBtn;
+            so.FindProperty("tabCoffeeButton").objectReferenceValue = tabCoffeeBtn;
+            so.FindProperty("tabTeaButton").objectReferenceValue = tabTeaBtn;
+            so.FindProperty("tabIcedButton").objectReferenceValue = tabIcedBtn;
+            so.FindProperty("tabSignatureButton").objectReferenceValue = tabSigBtn;
+            so.FindProperty("detailPageRoot").objectReferenceValue = rightPage.gameObject;
+            so.FindProperty("detailCupImage").objectReferenceValue = detailCupImg;
+            so.FindProperty("detailUnknownBadgeText").objectReferenceValue = unknownBadge;
+            so.FindProperty("detailTitleText").objectReferenceValue = detailTitle;
+            so.FindProperty("detailPriceText").objectReferenceValue = detailPrice;
+            so.FindProperty("detailDescriptionText").objectReferenceValue = detailDesc;
+            so.FindProperty("detailIngredientsContainer").objectReferenceValue = ingGridGo.transform;
+            AssignObjectList(so.FindProperty("flavorBarFills"), flavorFills);
+            AssignObjectList(so.FindProperty("flavorValueTexts"), flavorVals);
             so.ApplyModifiedPropertiesWithoutUndo();
             return view;
         }
@@ -2300,15 +2666,43 @@ namespace NightPlatform.Editor
 
         private static (GameObject root, Button resumeBtn, Button mainMenuBtn, Toggle simpToggle) BuildPauseOverlay(Transform parent)
         {
-            var root = CreateModalBackdrop(parent, "PauseOverlayRoot");
-            var card = CreateModalCard(root.transform, 720f, 520f);
+            // Variant A: Hanging Brass-Chain Café Door Sign «ПЕРЕРЫВ»
+            var backdrop = CreateImage(parent, "PauseOverlayRoot", new Color(0.03f, 0.04f, 0.08f, 0.62f), _whiteSprite);
+            StretchFull(backdrop.rectTransform);
+            var root = backdrop.gameObject;
 
-            var title = CreateText(card.transform, "Title", "Пауза", 40, FontStyle.Bold, ColAmberSoft, TextAnchor.MiddleCenter);
-            SetLayoutHeight(title.gameObject, 56f);
+            Sprite signSp = GetBrass("ui_door_sign_pause");
+            var signImg = CreateImage(root.transform, "PauseDoorSign", Color.white, signSp);
+            signImg.type = signSp != _whiteSprite ? Image.Type.Sliced : Image.Type.Simple;
+            var signRt = signImg.rectTransform;
+            signRt.anchorMin = new Vector2(0.5f, 0.94f);
+            signRt.anchorMax = new Vector2(0.5f, 0.94f);
+            signRt.pivot = new Vector2(0.5f, 1.0f);
+            signRt.sizeDelta = new Vector2(580f, 620f);
+            signRt.anchoredPosition = Vector2.zero;
 
-            var simpToggle = CreateToggle(card.transform, "PauseSimplifiedToggle", "Упрощённая варка (1 тап)", 68f);
-            var (resumeBtn, _) = CreateButton(card.transform, "ResumeButton", "Продолжить смену", ColAmber, 112f, 27);
-            var (menuBtn, _) = CreateButton(card.transform, "MainMenuButton", "Сохранить и выйти в меню", ColWoodMid, 112f, 25);
+            var hangingAnim = signImg.gameObject.AddComponent<HangingSignAnimator>();
+            var animSo = new SerializedObject(hangingAnim);
+            animSo.FindProperty("signRect").objectReferenceValue = signRt;
+            animSo.ApplyModifiedPropertiesWithoutUndo();
+
+            var vlg = signImg.gameObject.AddComponent<VerticalLayoutGroup>();
+            vlg.padding = new RectOffset(48, 48, 96, 44);
+            vlg.spacing = 16f;
+            vlg.childControlWidth = true;
+            vlg.childControlHeight = true;
+            vlg.childForceExpandWidth = true;
+            vlg.childForceExpandHeight = false;
+
+            var title = CreateText(signImg.transform, "Title", "ПЕРЕРЫВ", 42, FontStyle.Bold, ColAmberSoft, TextAnchor.MiddleCenter);
+            SetLayoutHeight(title.gameObject, 52f);
+
+            var sub = CreateText(signImg.transform, "Subtitle", "«Вернусь через 5 минут»", 19, FontStyle.Italic, ColMuted, TextAnchor.MiddleCenter);
+            SetLayoutHeight(sub.gameObject, 32f);
+
+            var simpToggle = CreateToggle(signImg.transform, "PauseSimplifiedToggle", "Упрощённая варка (1 тап)", 58f, ColCream);
+            var (resumeBtn, _) = CreateButton(signImg.transform, "ResumeButton", "Продолжить смену", ColSuccessSoft, 88f, 26, "ui_enamel_btn_green");
+            var (menuBtn, _) = CreateButton(signImg.transform, "MainMenuButton", "Сохранить и выйти в меню", ColDangerSoft, 84f, 23, "ui_enamel_btn_crimson");
 
             root.SetActive(false);
             return (root, resumeBtn, menuBtn, simpToggle);
@@ -2573,16 +2967,17 @@ namespace NightPlatform.Editor
             var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
             go.transform.SetParent(parent, false);
             var le = go.GetComponent<LayoutElement>();
-            le.minHeight = 48f;
-            le.preferredHeight = 56f;
+            le.minHeight = 44f;
+            le.preferredHeight = 46f;
             le.flexibleHeight = 0f;
 
             var img = go.GetComponent<Image>();
-            img.sprite = GetBrass("ui_brass_pill");
+            Sprite tabSp = GetBrass("ui_ribbon_tab");
+            img.sprite = tabSp != _whiteSprite ? tabSp : GetBrass("ui_brass_pill");
             img.type = Image.Type.Sliced;
             img.color = Color.white;
 
-            var lbl = CreateText(go.transform, "Label", label, 19, FontStyle.Bold, new Color(1.00f, 0.949f, 0.824f, 1f), TextAnchor.MiddleCenter);
+            var lbl = CreateText(go.transform, "Label", label, 18, FontStyle.Bold, new Color(1.00f, 0.949f, 0.824f, 1f), TextAnchor.MiddleCenter);
             StretchFull(lbl.rectTransform, 4f);
             var btn = go.GetComponent<Button>();
             var colors = btn.colors;
@@ -2595,6 +2990,33 @@ namespace NightPlatform.Editor
             return (btn, lbl);
         }
 
+        private static (Button button, Text label) CreateRibbonFilterTabButton(Transform parent, string name, string label, int fontSize)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
+            go.transform.SetParent(parent, false);
+            var le = go.GetComponent<LayoutElement>();
+            le.minHeight = 40f;
+            le.preferredHeight = 46f;
+            le.flexibleHeight = 0f;
+
+            var img = go.GetComponent<Image>();
+            Sprite tabSp = GetBrass("ui_ribbon_tab");
+            img.sprite = tabSp != _whiteSprite ? tabSp : GetBrass("ui_brass_pill");
+            img.type = Image.Type.Sliced;
+            img.color = Color.white;
+
+            var lbl = CreateText(go.transform, "Label", label, fontSize, FontStyle.Bold, ColCream, TextAnchor.MiddleCenter);
+            StretchFull(lbl.rectTransform, 4f);
+            var btn = go.GetComponent<Button>();
+            var colors = btn.colors;
+            colors.normalColor = Color.white;
+            colors.highlightedColor = new Color(1.06f, 1.03f, 0.96f, 1f);
+            colors.pressedColor = new Color(0.90f, 0.85f, 0.78f, 1f);
+            colors.selectedColor = Color.white;
+            btn.colors = colors;
+            return (btn, lbl);
+        }
+
         private static (GameObject root, Transform gridContent) CreateShelfGridPanel(Transform parent, string name)
         {
             var scrollGo = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(ScrollRect));
@@ -2602,7 +3024,7 @@ namespace NightPlatform.Editor
             StretchFull(scrollGo.GetComponent<RectTransform>());
             var bg = scrollGo.GetComponent<Image>();
             bg.sprite = _whiteSprite;
-            bg.color = new Color(0.08f, 0.05f, 0.04f, 0.45f);
+            bg.color = new Color(0.06f, 0.03f, 0.02f, 0.16f);
 
             var viewport = new GameObject("Viewport", typeof(RectTransform), typeof(Image), typeof(Mask));
             viewport.transform.SetParent(scrollGo.transform, false);
@@ -2620,9 +3042,9 @@ namespace NightPlatform.Editor
             cRt.offsetMax = Vector2.zero;
 
             var grid = content.GetComponent<GridLayoutGroup>();
-            grid.padding = new RectOffset(10, 10, 10, 10);
-            grid.cellSize = new Vector2(142f, 122f);
-            grid.spacing = new Vector2(10f, 10f);
+            grid.padding = new RectOffset(8, 8, 6, 8);
+            grid.cellSize = new Vector2(148f, 128f);
+            grid.spacing = new Vector2(10f, 12f);
             grid.constraint = GridLayoutGroup.Constraint.Flexible;
 
             var csf = content.GetComponent<ContentSizeFitter>();
@@ -2798,18 +3220,18 @@ namespace NightPlatform.Editor
             return content.transform;
         }
 
-        private static Transform CreateVerticalScrollList(Transform parent, string name)
+        private static Transform CreateVerticalScrollList(Transform parent, string name, Color? backdropColor = null)
         {
             var scrollGo = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(ScrollRect), typeof(LayoutElement));
             scrollGo.transform.SetParent(parent, false);
             var le = scrollGo.GetComponent<LayoutElement>();
-            le.minHeight = 360f;
+            le.minHeight = 320f;
             le.preferredHeight = 460f;
             le.flexibleHeight = 1f;
 
             var bg = scrollGo.GetComponent<Image>();
             bg.sprite = _whiteSprite;
-            bg.color = new Color(0.08f, 0.08f, 0.10f, 0.78f);
+            bg.color = backdropColor ?? new Color(0.08f, 0.08f, 0.10f, 0.78f);
 
             var viewport = new GameObject("Viewport", typeof(RectTransform), typeof(Image), typeof(Mask));
             viewport.transform.SetParent(scrollGo.transform, false);
@@ -2827,8 +3249,8 @@ namespace NightPlatform.Editor
             cRt.offsetMax = Vector2.zero;
 
             var vlg = content.GetComponent<VerticalLayoutGroup>();
-            vlg.padding = new RectOffset(14, 14, 14, 14);
-            vlg.spacing = 12f;
+            vlg.padding = new RectOffset(10, 10, 10, 10);
+            vlg.spacing = 8f;
             vlg.childControlWidth = true;
             vlg.childControlHeight = true;
             vlg.childForceExpandWidth = true;
@@ -2844,6 +3266,55 @@ namespace NightPlatform.Editor
             sr.horizontal = false;
             sr.vertical = true;
             sr.scrollSensitivity = 32f;
+
+            return content.transform;
+        }
+
+        private static Transform CreateTwoColumnGridScrollList(Transform parent, string name, Vector2 cellSize, Vector2 spacing, Color backdropColor)
+        {
+            var scrollGo = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(ScrollRect), typeof(LayoutElement));
+            scrollGo.transform.SetParent(parent, false);
+            var le = scrollGo.GetComponent<LayoutElement>();
+            le.minHeight = 360f;
+            le.preferredHeight = 490f;
+            le.flexibleHeight = 1f;
+
+            var bg = scrollGo.GetComponent<Image>();
+            bg.sprite = _whiteSprite;
+            bg.color = backdropColor;
+
+            var viewport = new GameObject("Viewport", typeof(RectTransform), typeof(Image), typeof(Mask));
+            viewport.transform.SetParent(scrollGo.transform, false);
+            StretchFull(viewport.GetComponent<RectTransform>());
+            viewport.GetComponent<Image>().sprite = _whiteSprite;
+            viewport.GetComponent<Mask>().showMaskGraphic = false;
+
+            var content = new GameObject("Content", typeof(RectTransform), typeof(GridLayoutGroup), typeof(ContentSizeFitter));
+            content.transform.SetParent(viewport.transform, false);
+            var cRt = content.GetComponent<RectTransform>();
+            cRt.anchorMin = new Vector2(0f, 1f);
+            cRt.anchorMax = new Vector2(1f, 1f);
+            cRt.pivot = new Vector2(0.5f, 1f);
+            cRt.offsetMin = Vector2.zero;
+            cRt.offsetMax = Vector2.zero;
+
+            var grid = content.GetComponent<GridLayoutGroup>();
+            grid.padding = new RectOffset(14, 14, 12, 12);
+            grid.cellSize = cellSize;
+            grid.spacing = spacing;
+            grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            grid.constraintCount = 2;
+
+            var csf = content.GetComponent<ContentSizeFitter>();
+            csf.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+            csf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            var sr = scrollGo.GetComponent<ScrollRect>();
+            sr.viewport = viewport.GetComponent<RectTransform>();
+            sr.content = cRt;
+            sr.horizontal = false;
+            sr.vertical = true;
+            sr.scrollSensitivity = 36f;
 
             return content.transform;
         }

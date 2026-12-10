@@ -22,7 +22,7 @@ MonoBehaviour:
   type: 2
   cost: 0
   targetId: reward_station_cat
-  icon: {fileID: 0}
+  icon: {fileID: 21300000, guid: 79f590805d8372044913f1e653b63849, type: 3}
   tipBonusPercent: 0.05
   brewSweetSpotBonus: 0
   isStoryOnly: 1

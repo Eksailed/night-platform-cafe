@@ -19,7 +19,7 @@ MonoBehaviour:
   type: 1
   cost: 260
   targetId: grinder_mk2
-  icon: {fileID: 0}
+  icon: {fileID: 21300000, guid: 16a5e93bb8cf428469e0a9654c60228d, type: 3}
   tipBonusPercent: 0
   brewSweetSpotBonus: 0.14
   isStoryOnly: 0

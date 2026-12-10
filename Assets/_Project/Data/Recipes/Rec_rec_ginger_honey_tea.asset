@@ -25,4 +25,4 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 870495bc6e0587e408dd6c33ab93a8cf, type: 2}
   - {fileID: 11400000, guid: d36e3a6f5a8c7c74ca3bce32fc864160, type: 2}
   basePrice: 165
-  cupSprite: {fileID: 0}
+  cupSprite: {fileID: 21300000, guid: 61cd46d0bb383ca49b77886953a68019, type: 3}

@@ -20,7 +20,7 @@ MonoBehaviour:
   type: 2
   cost: 200
   targetId: decor_fairy_lights
-  icon: {fileID: 0}
+  icon: {fileID: 21300000, guid: 9773de8c01ae484419289881e130bf5a, type: 3}
   tipBonusPercent: 0.05
   brewSweetSpotBonus: 0
   isStoryOnly: 0

@@ -19,7 +19,7 @@ MonoBehaviour:
   type: 0
   cost: 140
   targetId: addin_mint
-  icon: {fileID: 0}
+  icon: {fileID: 21300000, guid: 0ea480f6ab11b3c44b2a15a11734de6d, type: 3}
   tipBonusPercent: 0
   brewSweetSpotBonus: 0
   isStoryOnly: 0
