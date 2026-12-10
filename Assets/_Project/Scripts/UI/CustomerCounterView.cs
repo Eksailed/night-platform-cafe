@@ -53,7 +53,10 @@ namespace NightPlatform.UI
         private void Awake()
         {
             if (dialogueAdvanceButton != null)
+            {
+                EnsureOpaqueTicketButtonColors();
                 dialogueAdvanceButton.onClick.AddListener(() => OnDialogueAdvanceClicked?.Invoke());
+            }
         }
 
         private void Update()
@@ -156,7 +159,28 @@ namespace NightPlatform.UI
                 tapToContinueHint.SetActive(showTapToContinue);
 
             if (dialogueAdvanceButton != null)
+            {
+                EnsureOpaqueTicketButtonColors();
                 dialogueAdvanceButton.interactable = showTapToContinue;
+            }
+        }
+
+        private void EnsureOpaqueTicketButtonColors()
+        {
+            if (dialogueAdvanceButton == null)
+                return;
+
+            ColorBlock colors = dialogueAdvanceButton.colors;
+            colors.normalColor = Color.white;
+            colors.highlightedColor = new Color(1f, 0.99f, 0.96f, 1f);
+            colors.pressedColor = new Color(0.95f, 0.92f, 0.86f, 1f);
+            colors.selectedColor = Color.white;
+            colors.disabledColor = Color.white;
+            colors.colorMultiplier = 1f;
+            dialogueAdvanceButton.colors = colors;
+
+            if (dialogueAdvanceButton.targetGraphic != null)
+                dialogueAdvanceButton.targetGraphic.color = Color.white;
         }
 
         public void PlayGuestReaction(SatisfactionTier tier)

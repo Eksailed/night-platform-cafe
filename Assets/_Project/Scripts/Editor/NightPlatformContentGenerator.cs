@@ -439,7 +439,7 @@ namespace NightPlatform.Editor
 
         #endregion
 
-        #region Customers (6 Story + 6 Generic)
+        #region Customers (6 Story + 12 Generic)
 
         private static (List<CustomerSO> story, List<CustomerSO> generic) GenerateCustomers(
             List<RecipeSO> recipes,
@@ -922,13 +922,19 @@ namespace NightPlatform.Editor
             };
             story.Add(BuildCustomer("cust_stranger", "Пассажир в пальто", "Ночной наблюдатель", true, PatienceType.Relaxed, new Color(0.54f, 0.56f, 0.78f), "char_stranger", strangerStages));
 
-            // 6 Generic Passengers
-            generic.Add(BuildCustomer("gen_conductor", "Оксана", "Проводница скорого", false, PatienceType.Rushed, new Color(0.76f, 0.44f, 0.46f), null, null));
-            generic.Add(BuildCustomer("gen_student", "Артём", "Студент с рюкзаком", false, PatienceType.Standard, new Color(0.46f, 0.68f, 0.54f), null, null));
-            generic.Add(BuildCustomer("gen_photographer", "Лена", "Ночной фотограф", false, PatienceType.Relaxed, new Color(0.72f, 0.60f, 0.44f), null, null));
-            generic.Add(BuildCustomer("gen_courier", "Тимур", "Экспресс-курьер", false, PatienceType.Rushed, new Color(0.86f, 0.58f, 0.28f), null, null));
-            generic.Add(BuildCustomer("gen_grandma", "Нина Ивановна", "Пассажирка с чемоданом", false, PatienceType.Relaxed, new Color(0.66f, 0.54f, 0.62f), null, null));
-            generic.Add(BuildCustomer("gen_traveler", "Сергей", "Командировочный", false, PatienceType.Standard, new Color(0.48f, 0.58f, 0.68f), null, null));
+            // 12 Diverse Illustrated Generic Passengers
+            generic.Add(BuildCustomer("gen_photographer", "Лена", "Ночной фотограф", false, PatienceType.Relaxed, new Color(0.72f, 0.60f, 0.44f), "char_gen_photographer", null));
+            generic.Add(BuildCustomer("gen_conductor", "Аркадий", "Проводник скорого", false, PatienceType.Rushed, new Color(0.76f, 0.44f, 0.46f), "char_gen_conductor", null));
+            generic.Add(BuildCustomer("gen_courier", "Тимур", "Экспресс-курьер", false, PatienceType.Rushed, new Color(0.86f, 0.58f, 0.28f), "char_gen_courier", null));
+            generic.Add(BuildCustomer("gen_grandma", "Нина Ивановна", "Пассажирка с чемоданом", false, PatienceType.Relaxed, new Color(0.66f, 0.54f, 0.62f), "char_gen_grandma", null));
+            generic.Add(BuildCustomer("gen_student", "Кирилл", "Студент с рюкзаком", false, PatienceType.Standard, new Color(0.46f, 0.68f, 0.54f), "char_gen_student", null));
+            generic.Add(BuildCustomer("gen_traveler", "Оксана", "Командировочная", false, PatienceType.Standard, new Color(0.48f, 0.58f, 0.68f), "char_gen_traveler", null));
+            generic.Add(BuildCustomer("gen_violinist", "Софья", "Скрипачка оркестра", false, PatienceType.Relaxed, new Color(0.74f, 0.48f, 0.64f), "char_gen_violinist", null));
+            generic.Add(BuildCustomer("gen_doctor", "Игорь", "Врач ночной смены", false, PatienceType.Rushed, new Color(0.38f, 0.66f, 0.68f), "char_gen_doctor", null));
+            generic.Add(BuildCustomer("gen_painter", "Виктор", "Художник с этюдником", false, PatienceType.Relaxed, new Color(0.80f, 0.62f, 0.36f), "char_gen_painter", null));
+            generic.Add(BuildCustomer("gen_sailor", "Денис", "Речной штурман", false, PatienceType.Standard, new Color(0.36f, 0.54f, 0.78f), "char_gen_sailor", null));
+            generic.Add(BuildCustomer("gen_librarian", "Тамара", "Библиотекарь с книгами", false, PatienceType.Relaxed, new Color(0.60f, 0.52f, 0.74f), "char_gen_librarian", null));
+            generic.Add(BuildCustomer("gen_stewardess", "Марина", "Бортпроводница на пересадке", false, PatienceType.Rushed, new Color(0.42f, 0.56f, 0.80f), "char_gen_stewardess", null));
 
             return (story, generic);
         }
@@ -1393,38 +1399,31 @@ namespace NightPlatform.Editor
             backdropRoot.transform.SetParent(canvas.transform, false);
             StretchFull(backdropRoot.GetComponent<RectTransform>());
 
-            Sprite windowSp = artSprites.TryGetValue("bg_vintage_railway_window", out Sprite vintageWin) && vintageWin != null
-                ? vintageWin
-                : (artSprites.TryGetValue("bg_night_station", out Sprite wSp) ? wSp : _whiteSprite);
-            var windowBg = CreateImage(backdropRoot.transform, "WindowBackground", windowSp != _whiteSprite ? Color.white : new Color(0.08f, 0.13f, 0.24f, 1f), windowSp);
-            windowBg.rectTransform.anchorMin = new Vector2(0f, 0.36f);
-            windowBg.rectTransform.anchorMax = new Vector2(1f, 0.94f);
-            windowBg.rectTransform.offsetMin = Vector2.zero;
-            windowBg.rectTransform.offsetMax = Vector2.zero;
+            // Single seamless full-bleed cafe room background (zero horizontal split line!)
+            Sprite cafeRoomSp = artSprites.TryGetValue("bg_cafe_unified", out Sprite unifiedBg) && unifiedBg != null
+                ? unifiedBg
+                : (artSprites.TryGetValue("bg_vintage_railway_window", out Sprite vintageWin) && vintageWin != null
+                    ? vintageWin
+                    : (artSprites.TryGetValue("bg_night_station", out Sprite wSp) ? wSp : _whiteSprite));
+            var windowBg = CreateImage(backdropRoot.transform, "CafeRoomBackground", cafeRoomSp != _whiteSprite ? Color.white : new Color(0.08f, 0.13f, 0.24f, 1f), cafeRoomSp);
+            StretchFull(windowBg.rectTransform);
+            windowBg.preserveAspect = false;
+            windowBg.raycastTarget = false;
 
             var windowTint = CreateImage(backdropRoot.transform, "WindowTintOverlay", new Color(0.08f, 0.14f, 0.24f, 0.16f), _whiteSprite);
             windowTint.raycastTarget = false;
-            windowTint.rectTransform.anchorMin = new Vector2(0f, 0.36f);
-            windowTint.rectTransform.anchorMax = new Vector2(1f, 0.94f);
-            windowTint.rectTransform.offsetMin = Vector2.zero;
-            windowTint.rectTransform.offsetMax = Vector2.zero;
+            StretchFull(windowTint.rectTransform);
 
             var fogOverlay = CreateImage(backdropRoot.transform, "FogOverlay", new Color(0.72f, 0.78f, 0.86f, 0.22f), _whiteSprite);
             fogOverlay.raycastTarget = false;
-            fogOverlay.rectTransform.anchorMin = new Vector2(0f, 0.36f);
-            fogOverlay.rectTransform.anchorMax = new Vector2(1f, 0.94f);
-            fogOverlay.rectTransform.offsetMin = Vector2.zero;
-            fogOverlay.rectTransform.offsetMax = Vector2.zero;
+            StretchFull(fogOverlay.rectTransform);
             fogOverlay.gameObject.SetActive(false);
 
-            Sprite counterSp = artSprites.TryGetValue("counter_oak_brass", out Sprite oakSp) && oakSp != null
-                ? oakSp
-                : (artSprites.TryGetValue("counter_barista", out Sprite cSp) ? cSp : _whiteSprite);
-            var counterBg = CreateImage(backdropRoot.transform, "CounterBackground", counterSp != _whiteSprite ? Color.white : ColWoodDark, counterSp);
-            counterBg.rectTransform.anchorMin = new Vector2(0f, 0f);
-            counterBg.rectTransform.anchorMax = new Vector2(1f, 0.43f);
-            counterBg.rectTransform.offsetMin = Vector2.zero;
-            counterBg.rectTransform.offsetMax = Vector2.zero;
+            // Transparent dummy CounterBackground so NightAtmosphereView serialized refs stay 100% valid
+            var counterBg = CreateImage(backdropRoot.transform, "CounterBackground", Color.clear, _whiteSprite);
+            counterBg.raycastTarget = false;
+            StretchFull(counterBg.rectTransform);
+            counterBg.gameObject.SetActive(false);
 
             // Visible Decor Slots on Window/Shelf
             var decorRoot = new GameObject("DecorSlots", typeof(RectTransform));
@@ -1750,6 +1749,15 @@ namespace NightPlatform.Editor
             bubble.rectTransform.offsetMin = Vector2.zero;
             bubble.rectTransform.offsetMax = Vector2.zero;
             var advanceBtn = bubble.gameObject.AddComponent<Button>();
+            advanceBtn.targetGraphic = bubble;
+            var ticketColors = advanceBtn.colors;
+            ticketColors.normalColor = Color.white;
+            ticketColors.highlightedColor = new Color(1f, 0.99f, 0.96f, 1f);
+            ticketColors.pressedColor = new Color(0.95f, 0.92f, 0.86f, 1f);
+            ticketColors.selectedColor = Color.white;
+            ticketColors.disabledColor = Color.white;
+            ticketColors.colorMultiplier = 1f;
+            advanceBtn.colors = ticketColors;
 
             // Left 30% Stub of Ticket: Circular Amber Radial 360 Patience Ring + Pocket Watch Icon!
             var stubRoot = new GameObject("TicketLeftStub", typeof(RectTransform));
@@ -2101,12 +2109,16 @@ namespace NightPlatform.Editor
             // 4 Brass-Oak Category Tabs
             var tabsRow = new GameObject("CategoryTabsRow", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
             tabsRow.transform.SetParent(shelfFrame.transform, false);
-            SetLayoutHeight(tabsRow, 60f);
+            var tabsLe = tabsRow.GetComponent<LayoutElement>();
+            tabsLe.minHeight = 56f;
+            tabsLe.preferredHeight = 56f;
+            tabsLe.flexibleHeight = 0f;
             var tHlg = tabsRow.GetComponent<HorizontalLayoutGroup>();
             tHlg.spacing = 6f;
             tHlg.childControlWidth = true;
             tHlg.childControlHeight = true;
             tHlg.childForceExpandWidth = true;
+            tHlg.childForceExpandHeight = true;
 
             var (tabBasesBtn, _) = CreateShelfTabButton(tabsRow.transform, "TabBases", "Основы");
             var (tabLiquidsBtn, _) = CreateShelfTabButton(tabsRow.transform, "TabLiquids", "Молоко");
@@ -2116,7 +2128,10 @@ namespace NightPlatform.Editor
             // Grid container slot holding the 4 switchable shelf category grids
             var shelfBody = new GameObject("ShelfCategoryBody", typeof(RectTransform), typeof(LayoutElement));
             shelfBody.transform.SetParent(shelfFrame.transform, false);
-            shelfBody.GetComponent<LayoutElement>().flexibleHeight = 1f;
+            var shelfBodyLe = shelfBody.GetComponent<LayoutElement>();
+            shelfBodyLe.minHeight = 200f;
+            shelfBodyLe.preferredHeight = 260f;
+            shelfBodyLe.flexibleHeight = 1f;
 
             var (basesRoot, baseGrid) = CreateShelfGridPanel(shelfBody.transform, "BasesShelfGrid");
             var (liquidsRoot, liquidGrid) = CreateShelfGridPanel(shelfBody.transform, "LiquidsShelfGrid");
@@ -2171,32 +2186,33 @@ namespace NightPlatform.Editor
         private static ShopOverlayView BuildShopOverlay(Transform parent)
         {
             var root = CreateModalBackdrop(parent, "ShopOverlayRoot");
-            var card = CreateModalCard(root.transform, 1380f, 880f);
+            var card = CreateModalCard(root.transform, 1380f, 900f);
 
-            var title = CreateText(card.transform, "Title", "Подготовка к смене", 36, FontStyle.Bold, ColAmberSoft, TextAnchor.MiddleLeft);
-            SetLayoutHeight(title.gameObject, 48f);
+            var title = CreateText(card.transform, "Title", "Подготовка к смене", 34, FontStyle.Bold, ColAmberSoft, TextAnchor.MiddleLeft);
+            SetLayoutHeight(title.gameObject, 44f);
 
-            var subtitle = CreateText(card.transform, "Subtitle", "Прогноз погоды и новости станции", 22, FontStyle.Normal, ColCream, TextAnchor.UpperLeft);
-            SetLayoutHeight(subtitle.gameObject, 66f);
+            var subtitle = CreateText(card.transform, "Subtitle", "Прогноз погоды и новости станции", 21, FontStyle.Normal, ColCream, TextAnchor.UpperLeft);
+            SetLayoutHeight(subtitle.gameObject, 54f);
 
-            var wallet = CreateText(card.transform, "Wallet", "Касса: ₽ 250", 26, FontStyle.Bold, new Color(0.76f, 0.94f, 0.72f), TextAnchor.MiddleLeft);
-            SetLayoutHeight(wallet.gameObject, 38f);
+            var wallet = CreateText(card.transform, "Wallet", "Касса: ₽ 250", 25, FontStyle.Bold, new Color(0.76f, 0.94f, 0.72f), TextAnchor.MiddleLeft);
+            SetLayoutHeight(wallet.gameObject, 36f);
 
             var itemsContent = CreateVerticalScrollList(card.transform, "ShopItemsScroll");
 
-            var simplifiedToggle = CreateToggle(card.transform, "SimplifiedToggle", "Упрощённая варка (идеальный пролив одним тапом)", 62f);
+            var simplifiedToggle = CreateToggle(card.transform, "SimplifiedToggle", "Упрощённая варка (идеальный пролив одним тапом)", 54f);
 
             var footer = new GameObject("Footer", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
             footer.transform.SetParent(card.transform, false);
-            SetLayoutHeight(footer, 112f);
+            SetLayoutHeight(footer, 96f);
             var fHlg = footer.GetComponent<HorizontalLayoutGroup>();
             fHlg.spacing = 18f;
             fHlg.childControlWidth = true;
             fHlg.childControlHeight = true;
             fHlg.childForceExpandWidth = true;
+            fHlg.childForceExpandHeight = true;
 
-            var (startBtn, _) = CreateButton(footer.transform, "StartShiftButton", "Открыть смену (22:00) →", ColAmber, 112f, 28);
-            var (closeBtn, _) = CreateButton(footer.transform, "CloseShopButton", "Закрыть", ColWoodMid, 112f, 26);
+            var (startBtn, _) = CreateButton(footer.transform, "StartShiftButton", "Открыть смену (22:00) →", ColAmber, 96f, 27);
+            var (closeBtn, _) = CreateButton(footer.transform, "CloseShopButton", "Закрыть", ColWoodMid, 96f, 25);
 
             root.SetActive(false);
 
@@ -2260,7 +2276,10 @@ namespace NightPlatform.Editor
             SetLayoutHeight(disc.gameObject, 120f);
 
             var notes = CreateText(card.transform, "StoryNotes", "", 22, FontStyle.Italic, ColMuted, TextAnchor.UpperLeft);
-            notes.gameObject.AddComponent<LayoutElement>().flexibleHeight = 1f;
+            var notesLe = notes.gameObject.AddComponent<LayoutElement>();
+            notesLe.minHeight = 96f;
+            notesLe.preferredHeight = 140f;
+            notesLe.flexibleHeight = 1f;
 
             var (contBtn, contLbl) = CreateButton(card.transform, "ContinueButton", "К следующей ночи →", ColAmber, 112f, 28);
 
@@ -2417,6 +2436,7 @@ namespace NightPlatform.Editor
             var le = go.GetComponent<LayoutElement>();
             le.minHeight = height;
             le.preferredHeight = height;
+            le.flexibleHeight = 0f;
 
             var img = go.GetComponent<Image>();
             Sprite sp = GetBrass(brassSpriteKey);
@@ -2552,14 +2572,27 @@ namespace NightPlatform.Editor
         {
             var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
             go.transform.SetParent(parent, false);
+            var le = go.GetComponent<LayoutElement>();
+            le.minHeight = 48f;
+            le.preferredHeight = 56f;
+            le.flexibleHeight = 0f;
+
             var img = go.GetComponent<Image>();
             img.sprite = GetBrass("ui_brass_pill");
             img.type = Image.Type.Sliced;
             img.color = Color.white;
 
-            var lbl = CreateText(go.transform, "Label", label, 19, FontStyle.Bold, ColCream, TextAnchor.MiddleCenter);
+            var lbl = CreateText(go.transform, "Label", label, 19, FontStyle.Bold, new Color(1.00f, 0.949f, 0.824f, 1f), TextAnchor.MiddleCenter);
             StretchFull(lbl.rectTransform, 4f);
-            return (go.GetComponent<Button>(), lbl);
+            var btn = go.GetComponent<Button>();
+            var colors = btn.colors;
+            colors.normalColor = Color.white;
+            colors.highlightedColor = new Color(1.06f, 1.02f, 0.94f, 1f);
+            colors.pressedColor = new Color(0.92f, 0.88f, 0.80f, 1f);
+            colors.selectedColor = Color.white;
+            colors.disabledColor = new Color(0.75f, 0.72f, 0.68f, 0.95f);
+            btn.colors = colors;
+            return (btn, lbl);
         }
 
         private static (GameObject root, Transform gridContent) CreateShelfGridPanel(Transform parent, string name)
@@ -2610,17 +2643,26 @@ namespace NightPlatform.Editor
         {
             var go = new GameObject(name, typeof(RectTransform), typeof(Toggle), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
             go.transform.SetParent(parent, false);
+            go.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, height);
             SetLayoutHeight(go, height);
 
             var hlg = go.GetComponent<HorizontalLayoutGroup>();
             hlg.spacing = 14f;
             hlg.childAlignment = TextAnchor.MiddleLeft;
-            hlg.childControlWidth = false;
-            hlg.childControlHeight = false;
+            hlg.childControlWidth = true;
+            hlg.childControlHeight = true;
+            hlg.childForceExpandWidth = false;
+            hlg.childForceExpandHeight = false;
 
             var box = CreateImage(go.transform, "Background", Color.white, GetBrass("ui_wood_tile_btn"));
             box.type = Image.Type.Sliced;
-            box.rectTransform.sizeDelta = new Vector2(44f, 44f);
+            var boxLe = box.gameObject.AddComponent<LayoutElement>();
+            boxLe.minWidth = 44f;
+            boxLe.preferredWidth = 44f;
+            boxLe.flexibleWidth = 0f;
+            boxLe.minHeight = 44f;
+            boxLe.preferredHeight = 44f;
+            boxLe.flexibleHeight = 0f;
             var check = CreateImage(box.transform, "Checkmark", ColAmber, _whiteSprite);
             check.rectTransform.anchorMin = new Vector2(0.22f, 0.22f);
             check.rectTransform.anchorMax = new Vector2(0.78f, 0.78f);
@@ -2628,7 +2670,11 @@ namespace NightPlatform.Editor
             check.rectTransform.offsetMax = Vector2.zero;
 
             var lbl = CreateText(go.transform, "Label", labelText, 21, FontStyle.Bold, textColor ?? ColCream, TextAnchor.MiddleLeft);
-            lbl.rectTransform.sizeDelta = new Vector2(440f, height);
+            var lblLe = lbl.gameObject.AddComponent<LayoutElement>();
+            lblLe.flexibleWidth = 1f;
+            lblLe.minHeight = height;
+            lblLe.preferredHeight = height;
+            lblLe.flexibleHeight = 0f;
 
             var toggle = go.GetComponent<Toggle>();
             toggle.targetGraphic = box;
@@ -2757,8 +2803,9 @@ namespace NightPlatform.Editor
             var scrollGo = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(ScrollRect), typeof(LayoutElement));
             scrollGo.transform.SetParent(parent, false);
             var le = scrollGo.GetComponent<LayoutElement>();
+            le.minHeight = 360f;
+            le.preferredHeight = 460f;
             le.flexibleHeight = 1f;
-            le.minHeight = 260f;
 
             var bg = scrollGo.GetComponent<Image>();
             bg.sprite = _whiteSprite;
@@ -2783,8 +2830,9 @@ namespace NightPlatform.Editor
             vlg.padding = new RectOffset(14, 14, 14, 14);
             vlg.spacing = 12f;
             vlg.childControlWidth = true;
-            vlg.childControlHeight = false;
+            vlg.childControlHeight = true;
             vlg.childForceExpandWidth = true;
+            vlg.childForceExpandHeight = false;
 
             var csf = content.GetComponent<ContentSizeFitter>();
             csf.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
@@ -2818,11 +2866,12 @@ namespace NightPlatform.Editor
             rt.sizeDelta = new Vector2(width, height);
 
             var vlg = card.gameObject.AddComponent<VerticalLayoutGroup>();
-            vlg.padding = new RectOffset(44, 44, 38, 36);
-            vlg.spacing = 16f;
+            vlg.padding = new RectOffset(44, 44, 34, 32);
+            vlg.spacing = 12f;
             vlg.childControlWidth = true;
-            vlg.childControlHeight = false;
+            vlg.childControlHeight = true;
             vlg.childForceExpandWidth = true;
+            vlg.childForceExpandHeight = false;
             return card.gameObject;
         }
 
@@ -2856,6 +2905,7 @@ namespace NightPlatform.Editor
             if (le == null) le = go.AddComponent<LayoutElement>();
             le.minHeight = height;
             le.preferredHeight = height;
+            le.flexibleHeight = 0f;
         }
 
         private static FloatingFeedbackView BuildFloatingFeedbackLayer(Transform parent)
