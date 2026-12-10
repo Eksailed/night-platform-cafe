@@ -13,10 +13,18 @@ MonoBehaviour:
   m_Name: Cust_gen_conductor
   m_EditorClassIdentifier: 
   id: gen_conductor
-  displayName: "\u041E\u043A\u0441\u0430\u043D\u0430"
-  roleSubtitle: "\u041F\u0440\u043E\u0432\u043E\u0434\u043D\u0438\u0446\u0430 \u0441\u043A\u043E\u0440\u043E\u0433\u043E"
+  displayName: "\u0410\u0440\u043A\u0430\u0434\u0438\u0439"
+  roleSubtitle: "\u041F\u0440\u043E\u0432\u043E\u0434\u043D\u0438\u043A \u0441\u043A\u043E\u0440\u043E\u0433\u043E"
   isStoryCharacter: 0
   defaultPatienceType: 0
   accentColor: {r: 0.76, g: 0.44, b: 0.46, a: 1}
-  portraits: []
+  portraits:
+  - mood: 0
+    portrait: {fileID: 21300000, guid: 79e20235e87d17340a06f39ffb727667, type: 3}
+  - mood: 2
+    portrait: {fileID: 21300000, guid: 79e20235e87d17340a06f39ffb727667, type: 3}
+  - mood: 1
+    portrait: {fileID: 21300000, guid: 79e20235e87d17340a06f39ffb727667, type: 3}
+  - mood: 3
+    portrait: {fileID: 21300000, guid: 79e20235e87d17340a06f39ffb727667, type: 3}
   dialogueStages: []

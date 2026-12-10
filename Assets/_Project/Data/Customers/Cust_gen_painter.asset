@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f8f5e320a7e75e049ab475692c8bd36b, type: 3}
+  m_Name: Cust_gen_painter
+  m_EditorClassIdentifier: 
+  id: gen_painter
+  displayName: "\u0412\u0438\u043A\u0442\u043E\u0440"
+  roleSubtitle: "\u0425\u0443\u0434\u043E\u0436\u043D\u0438\u043A \u0441 \u044D\u0442\u044E\u0434\u043D\u0438\u043A\u043E\u043C"
+  isStoryCharacter: 0
+  defaultPatienceType: 2
+  accentColor: {r: 0.8, g: 0.62, b: 0.36, a: 1}
+  portraits:
+  - mood: 0
+    portrait: {fileID: 21300000, guid: 9bf07e141c4766c448980c721adcc7b3, type: 3}
+  - mood: 2
+    portrait: {fileID: 21300000, guid: 9bf07e141c4766c448980c721adcc7b3, type: 3}
+  - mood: 1
+    portrait: {fileID: 21300000, guid: 9bf07e141c4766c448980c721adcc7b3, type: 3}
+  - mood: 3
+    portrait: {fileID: 21300000, guid: 9bf07e141c4766c448980c721adcc7b3, type: 3}
+  dialogueStages: []
