@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using NightPlatform.Data;
+using NightPlatform.Shift;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -7,6 +9,20 @@ namespace NightPlatform.UI
 {
     public class CustomerCounterView : MonoBehaviour
     {
+        [Serializable]
+        public class CounterGuestSlotUI
+        {
+            public GameObject slotRoot;
+            public Button selectButton;
+            public Image selectionHighlight;
+            public Image portraitImage;
+            public Image fallbackBadge;
+            public Text initialsText;
+            public Text nameText;
+            public Image miniPatienceRingFill;
+            public GameObject miniRelaxedBadge;
+        }
+
         [Header("Guest Card")]
         [SerializeField] private GameObject guestRoot;
         [SerializeField] private Image portraitImage;
@@ -15,6 +31,9 @@ namespace NightPlatform.UI
         [SerializeField] private Text customerNameText;
         [SerializeField] private Text customerSubtitleText;
         [SerializeField] private Text patienceBadgeText;
+
+        [Header("Multi-Guest Slots (Up to 3 Simultaneous Visitors)")]
+        [SerializeField] private CounterGuestSlotUI[] guestSlots;
 
         [Header("Patience Bar (hidden for Relaxed)")]
         [SerializeField] private GameObject patienceBarRoot;
@@ -42,13 +61,38 @@ namespace NightPlatform.UI
         private static readonly Color WarmLowColor = new Color(0.84f, 0.24f, 0.22f, 1f);
         private static readonly Color WarmLowPulseHighlight = new Color(0.98f, 0.36f, 0.28f, 1f);
 
+        private static readonly Color MiniPatienceGreenColor = new Color(0.32f, 0.78f, 0.46f, 1f);
+        private static readonly Color MiniPatienceAmberColor = new Color(0.95f, 0.68f, 0.22f, 1f);
+        private static readonly Color MiniPatienceRedColor = new Color(0.88f, 0.24f, 0.22f, 1f);
+        private static readonly Color SelectedSlotGoldColor = new Color(0.96f, 0.78f, 0.34f, 1f);
+        private static readonly Color UnselectedPortraitTint = new Color(0.88f, 0.86f, 0.84f, 0.96f);
+
         private bool _isLowPatience;
         private float _lowPatiencePulsePhase;
         private Color _basePatienceColor = WarmFullColor;
+        private CustomerMood _selectedGuestMood = CustomerMood.Neutral;
 
         public Color TicketInkColor => ticketInkColor;
 
+        public bool HasMultiGuestSlots
+        {
+            get
+            {
+                if (guestSlots == null || guestSlots.Length == 0)
+                    return false;
+
+                for (int i = 0; i < guestSlots.Length; i++)
+                {
+                    if (guestSlots[i] != null && guestSlots[i].slotRoot != null)
+                        return true;
+                }
+
+                return false;
+            }
+        }
+
         public event Action OnDialogueAdvanceClicked;
+        public event Action<int> OnGuestSlotSelected;
 
         private void Awake()
         {
@@ -56,6 +100,19 @@ namespace NightPlatform.UI
             {
                 EnsureOpaqueTicketButtonColors();
                 dialogueAdvanceButton.onClick.AddListener(() => OnDialogueAdvanceClicked?.Invoke());
+            }
+
+            if (guestSlots != null)
+            {
+                for (int i = 0; i < guestSlots.Length; i++)
+                {
+                    CounterGuestSlotUI slot = guestSlots[i];
+                    if (slot != null && slot.selectButton != null)
+                    {
+                        int capturedIndex = i;
+                        slot.selectButton.onClick.AddListener(() => OnGuestSlotSelected?.Invoke(capturedIndex));
+                    }
+                }
             }
         }
 
@@ -94,11 +151,20 @@ namespace NightPlatform.UI
             if (slideAnimator != null && guestRoot != null && guestRoot.activeSelf)
                 slideAnimator.PlayExit();
             if (guestRoot != null) guestRoot.SetActive(false);
+            if (guestSlots != null)
+            {
+                for (int i = 0; i < guestSlots.Length; i++)
+                {
+                    if (guestSlots[i] != null && guestSlots[i].slotRoot != null)
+                        guestSlots[i].slotRoot.SetActive(false);
+                }
+            }
             if (speechBubbleRoot != null) speechBubbleRoot.SetActive(false);
             if (patienceBarRoot != null) patienceBarRoot.SetActive(false);
             if (relaxedEmblemRoot != null) relaxedEmblemRoot.SetActive(false);
             if (idleBannerRoot != null) idleBannerRoot.SetActive(true);
             if (idleBannerText != null) idleBannerText.text = idleMessage;
+            _selectedGuestMood = CustomerMood.Neutral;
             ResetLowPatiencePulse();
         }
 
@@ -110,11 +176,22 @@ namespace NightPlatform.UI
             string hintSummary,
             bool showTapToContinue)
         {
-            bool wasHidden = guestRoot == null || !guestRoot.activeSelf;
+            _selectedGuestMood = mood;
+
             if (idleBannerRoot != null) idleBannerRoot.SetActive(false);
-            if (guestRoot != null) guestRoot.SetActive(true);
+
+            if (HasMultiGuestSlots)
+            {
+                if (guestRoot != null) guestRoot.SetActive(false);
+            }
+            else
+            {
+                bool wasHidden = guestRoot == null || !guestRoot.activeSelf;
+                if (guestRoot != null) guestRoot.SetActive(true);
+                if (wasHidden && slideAnimator != null) slideAnimator.PlayEnter();
+            }
+
             if (speechBubbleRoot != null) speechBubbleRoot.SetActive(true);
-            if (wasHidden && slideAnimator != null) slideAnimator.PlayEnter();
 
             ApplyPortrait(customer, mood);
 
@@ -136,6 +213,104 @@ namespace NightPlatform.UI
             UpdateDialogueLine(speechLine, mood, customer, hintSummary, showTapToContinue);
         }
 
+        public void RefreshGuestSlots(IReadOnlyList<ActiveGuestTicket> activeSlots, int selectedIndex)
+        {
+            if (!HasMultiGuestSlots)
+                return;
+
+            if (guestRoot != null && guestRoot.activeSelf)
+                guestRoot.SetActive(false);
+
+            for (int i = 0; i < guestSlots.Length; i++)
+            {
+                CounterGuestSlotUI slotUi = guestSlots[i];
+                if (slotUi == null)
+                    continue;
+
+                ActiveGuestTicket ticket = (activeSlots != null && i < activeSlots.Count) ? activeSlots[i] : null;
+                bool occupied = ticket != null;
+
+                if (slotUi.slotRoot != null)
+                    slotUi.slotRoot.SetActive(occupied);
+
+                if (slotUi.selectButton != null)
+                    slotUi.selectButton.interactable = occupied;
+
+                if (!occupied)
+                    continue;
+
+                bool isSelected = i == selectedIndex;
+                if (slotUi.slotRoot != null)
+                {
+                    float scale = isSelected ? 1.06f : 0.94f;
+                    slotUi.slotRoot.transform.localScale = new Vector3(scale, scale, 1f);
+                }
+
+                if (slotUi.selectionHighlight != null)
+                {
+                    slotUi.selectionHighlight.gameObject.SetActive(isSelected);
+                    slotUi.selectionHighlight.color = SelectedSlotGoldColor;
+                }
+
+                CustomerSO customer = ticket.Customer;
+                CustomerMood mood = isSelected ? _selectedGuestMood : CustomerMood.Neutral;
+                Sprite sprite = customer != null ? customer.GetPortrait(mood) : null;
+                bool hasSprite = sprite != null;
+
+                if (slotUi.portraitImage != null)
+                {
+                    slotUi.portraitImage.gameObject.SetActive(hasSprite);
+                    slotUi.portraitImage.sprite = sprite;
+                    slotUi.portraitImage.preserveAspect = true;
+                    slotUi.portraitImage.color = isSelected ? Color.white : UnselectedPortraitTint;
+                }
+
+                if (slotUi.fallbackBadge != null)
+                {
+                    slotUi.fallbackBadge.gameObject.SetActive(!hasSprite);
+                    slotUi.fallbackBadge.color = customer != null
+                        ? new Color(customer.accentColor.r * 0.45f, customer.accentColor.g * 0.45f, customer.accentColor.b * 0.45f, 0.96f)
+                        : new Color(0.24f, 0.22f, 0.30f, 0.96f);
+                }
+
+                if (slotUi.initialsText != null)
+                {
+                    slotUi.initialsText.gameObject.SetActive(!hasSprite);
+                    if (!hasSprite)
+                        slotUi.initialsText.text = FormatInitials(customer);
+                }
+
+                if (slotUi.nameText != null)
+                    slotUi.nameText.text = customer != null ? customer.displayName : "Пассажир";
+
+                bool isRelaxed = ticket.Patience == PatienceType.Relaxed
+                    || (ticket.PatienceTracker != null && !ticket.PatienceTracker.HasTimer);
+
+                if (slotUi.miniRelaxedBadge != null)
+                    slotUi.miniRelaxedBadge.SetActive(isRelaxed);
+
+                if (slotUi.miniPatienceRingFill != null)
+                {
+                    slotUi.miniPatienceRingFill.gameObject.SetActive(!isRelaxed);
+                    if (!isRelaxed)
+                    {
+                        float remaining = ticket.PatienceTracker != null
+                            ? Mathf.Clamp01(ticket.PatienceTracker.RemainingNormalized)
+                            : 1f;
+
+                        if (slotUi.miniPatienceRingFill.type != Image.Type.Filled)
+                        {
+                            slotUi.miniPatienceRingFill.type = Image.Type.Filled;
+                            slotUi.miniPatienceRingFill.fillMethod = Image.FillMethod.Radial360;
+                        }
+
+                        slotUi.miniPatienceRingFill.fillAmount = remaining;
+                        slotUi.miniPatienceRingFill.color = EvaluateMiniPatienceColor(remaining);
+                    }
+                }
+            }
+        }
+
         public void UpdateDialogueLine(
             string line,
             CustomerMood mood,
@@ -143,6 +318,7 @@ namespace NightPlatform.UI
             string hintSummary,
             bool showTapToContinue)
         {
+            _selectedGuestMood = mood;
             ApplyPortrait(customer, mood);
 
             if (speechText != null)
@@ -185,7 +361,7 @@ namespace NightPlatform.UI
 
         public void PlayGuestReaction(SatisfactionTier tier)
         {
-            if (slideAnimator != null)
+            if (slideAnimator != null && !HasMultiGuestSlots)
                 slideAnimator.PlayReaction(tier);
         }
 
@@ -301,13 +477,34 @@ namespace NightPlatform.UI
             {
                 portraitInitialsText.gameObject.SetActive(!hasSprite);
                 if (!hasSprite)
-                {
-                    string name = customer != null && !string.IsNullOrEmpty(customer.displayName)
-                        ? customer.displayName.Trim()
-                        : "П";
-                    portraitInitialsText.text = name.Length >= 2 ? name.Substring(0, 2).ToUpperInvariant() : name.ToUpperInvariant();
-                }
+                    portraitInitialsText.text = FormatInitials(customer);
             }
+        }
+
+        private static string FormatInitials(CustomerSO customer)
+        {
+            string name = customer != null && !string.IsNullOrEmpty(customer.displayName)
+                ? customer.displayName.Trim()
+                : "П";
+            return name.Length >= 2 ? name.Substring(0, 2).ToUpperInvariant() : name.ToUpperInvariant();
+        }
+
+        private static Color EvaluateMiniPatienceColor(float normalized)
+        {
+            float clamped = Mathf.Clamp01(normalized);
+            if (clamped >= 0.55f)
+            {
+                float t = (clamped - 0.55f) / 0.45f;
+                return Color.Lerp(MiniPatienceAmberColor, MiniPatienceGreenColor, t);
+            }
+
+            if (clamped >= 0.25f)
+            {
+                float t = (clamped - 0.25f) / 0.30f;
+                return Color.Lerp(MiniPatienceRedColor, MiniPatienceAmberColor, t);
+            }
+
+            return MiniPatienceRedColor;
         }
 
         private static string FormatPatienceLabel(PatienceType patience)

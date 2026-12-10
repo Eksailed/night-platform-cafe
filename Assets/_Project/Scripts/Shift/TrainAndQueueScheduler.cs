@@ -10,6 +10,8 @@ namespace NightPlatform.Shift
         public PatienceType Patience;
         public OrderSpec Order;
         public bool IsStoryGuest;
+        public CustomerPatienceTracker PatienceTracker;
+        public int SlotIndex = -1;
     }
 
     public class TrainAndQueueScheduler
@@ -27,35 +29,74 @@ namespace NightPlatform.Shift
         }
 
         public const int MaxWaitingQueue = 2;
+        public const int MaxConcurrentCounterGuests = 3;
         private const float OpeningGuestDelayHours = 0.08f; // ~3s at 36s/hour (~22:05)
+        private const float WaveStaggerHours = 0.07f; // ~2.5s between passengers stepping off the same train
 
         private readonly OrderGenerator _orderGenerator;
         private readonly Queue<ActiveGuestTicket> _waitingQueue = new Queue<ActiveGuestTicket>();
         private readonly Queue<ActiveGuestTicket> _deferredSpawns = new Queue<ActiveGuestTicket>();
         private readonly List<ScheduledSpawn> _scheduledSpawns = new List<ScheduledSpawn>();
         private readonly List<float> _trainHours = new List<float>();
+        private readonly ActiveGuestTicket[] _counterSlots = new ActiveGuestTicket[MaxConcurrentCounterGuests];
+        private readonly CustomerPatienceTracker[] _slotPatienceTrackers = new CustomerPatienceTracker[MaxConcurrentCounterGuests];
 
+        private int _counterCapacity = 1;
+        private float _patienceMultiplier = 1f;
         private int _nextScheduledSpawnIndex;
         private int _nextTrainIndex;
 
         public ShiftClock Clock { get; }
         public CustomerPatienceTracker ActivePatience { get; }
-        public ActiveGuestTicket ActiveGuest { get; private set; }
-        public bool HasActiveGuest => ActiveGuest != null;
+        public int CounterCapacity => _counterCapacity;
+        public float PatienceMultiplier => _patienceMultiplier;
+        public ActiveGuestTicket ActiveGuest => GetFirstOccupiedGuest();
+        public bool HasActiveGuest => ActiveCounterGuestCount > 0;
+        public IReadOnlyList<ActiveGuestTicket> CounterSlots => _counterSlots;
         public int WaitingCount => _waitingQueue.Count;
         public bool IsNightCompleted { get; private set; }
 
+        public int ActiveCounterGuestCount
+        {
+            get
+            {
+                int count = 0;
+                for (int i = 0; i < _counterCapacity; i++)
+                {
+                    if (_counterSlots[i] != null)
+                    {
+                        count++;
+                    }
+                }
+
+                return count;
+            }
+        }
+
         public event Action<int> OnTrainPassing;
         public event Action<ActiveGuestTicket> OnGuestArrivedAtCounter;
+        public event Action<int, ActiveGuestTicket> OnGuestArrivedAtSlot;
         public event Action<ActiveGuestTicket> OnGuestTimedOut;
+        public event Action<int, ActiveGuestTicket> OnGuestTimedOutAtSlot;
         public event Action OnNightCompleted;
 
         public TrainAndQueueScheduler(OrderGenerator orderGenerator = null)
         {
             _orderGenerator = orderGenerator ?? new OrderGenerator();
             Clock = new ShiftClock();
+
             ActivePatience = new CustomerPatienceTracker();
-            ActivePatience.OnPatienceExpired += HandleActiveGuestPatienceExpired;
+            _slotPatienceTrackers[0] = ActivePatience;
+            for (int i = 1; i < MaxConcurrentCounterGuests; i++)
+            {
+                _slotPatienceTrackers[i] = new CustomerPatienceTracker();
+            }
+
+            for (int i = 0; i < MaxConcurrentCounterGuests; i++)
+            {
+                int capturedSlot = i;
+                _slotPatienceTrackers[i].OnPatienceExpired += () => HandleSlotPatienceExpired(capturedSlot);
+            }
         }
 
         public void StartNight(
@@ -65,7 +106,9 @@ namespace NightPlatform.Shift
             IReadOnlyList<RecipeSO> allRecipes,
             Func<CustomerSO, OrderSpec> storyOrderResolver = null,
             Func<CustomerSO, PatienceType?> storyPatienceResolver = null,
-            System.Random rng = null)
+            System.Random rng = null,
+            int maxConcurrentCounterGuests = 1,
+            float patienceMultiplier = 1f)
         {
             if (config == null)
             {
@@ -74,8 +117,15 @@ namespace NightPlatform.Shift
 
             rng ??= new System.Random();
 
-            ActiveGuest = null;
-            ActivePatience.Stop();
+            _counterCapacity = Math.Max(1, Math.Min(MaxConcurrentCounterGuests, maxConcurrentCounterGuests));
+            _patienceMultiplier = patienceMultiplier > 0f ? patienceMultiplier : 1f;
+
+            for (int i = 0; i < MaxConcurrentCounterGuests; i++)
+            {
+                _counterSlots[i] = null;
+                _slotPatienceTrackers[i].Stop();
+            }
+
             _waitingQueue.Clear();
             _deferredSpawns.Clear();
             _scheduledSpawns.Clear();
@@ -97,6 +147,31 @@ namespace NightPlatform.Shift
                 rng);
         }
 
+        public void SetPatienceMultiplier(float patienceMultiplier)
+        {
+            _patienceMultiplier = patienceMultiplier > 0f ? patienceMultiplier : 1f;
+        }
+
+        public ActiveGuestTicket GetSlotGuest(int slotIndex)
+        {
+            if (slotIndex < 0 || slotIndex >= _counterCapacity)
+            {
+                return null;
+            }
+
+            return _counterSlots[slotIndex];
+        }
+
+        public CustomerPatienceTracker GetSlotPatience(int slotIndex)
+        {
+            if (slotIndex < 0 || slotIndex >= _counterCapacity)
+            {
+                return null;
+            }
+
+            return _slotPatienceTrackers[slotIndex];
+        }
+
         public void Tick(float deltaTime)
         {
             if (IsNightCompleted || deltaTime <= 0f)
@@ -104,10 +179,13 @@ namespace NightPlatform.Shift
                 return;
             }
 
-            // Tick patience for the guest already at the counter before spawning any new guest this frame.
-            if (ActiveGuest != null)
+            // Tick patience independently for all guests already at the counter before spawning any new guest this frame.
+            for (int i = 0; i < _counterCapacity; i++)
             {
-                ActivePatience.Tick(deltaTime, Clock.IsPaused);
+                if (_counterSlots[i] != null)
+                {
+                    _slotPatienceTrackers[i].Tick(deltaTime, Clock.IsPaused);
+                }
             }
 
             if (Clock.IsPaused || IsNightCompleted)
@@ -125,19 +203,96 @@ namespace NightPlatform.Shift
                 DrainDeferredIntoWaitingQueue();
             }
 
+            FillOpenCounterSlots();
             CheckNightCompletion();
         }
 
         public void CompleteCurrentGuest()
         {
-            if (ActiveGuest == null)
+            int slotIndex = FindFirstOccupiedSlotIndex();
+            if (slotIndex < 0)
             {
                 return;
             }
 
-            ActivePatience.Stop();
-            ActiveGuest = null;
-            PromoteNextGuestOrCheckCompletion();
+            CompleteGuestInSlot(slotIndex);
+        }
+
+        public void CompleteGuestInSlot(int slotIndex)
+        {
+            if (slotIndex < 0 || slotIndex >= _counterCapacity || _counterSlots[slotIndex] == null)
+            {
+                return;
+            }
+
+            _slotPatienceTrackers[slotIndex].Stop();
+            _counterSlots[slotIndex].SlotIndex = -1;
+            _counterSlots[slotIndex] = null;
+
+            if (!Clock.IsPaused)
+            {
+                PromoteNextIntoSlotOrCheckCompletion(slotIndex);
+            }
+            else
+            {
+                CheckNightCompletion();
+            }
+        }
+
+        public bool TryDequeueNextGuest(out ActiveGuestTicket ticket)
+        {
+            if (_waitingQueue.Count > 0)
+            {
+                ticket = _waitingQueue.Dequeue();
+                if (!Clock.IsShiftTimeOver)
+                {
+                    DrainDeferredIntoWaitingQueue();
+                }
+
+                return true;
+            }
+
+            if (!Clock.IsShiftTimeOver && _deferredSpawns.Count > 0)
+            {
+                ticket = _deferredSpawns.Dequeue();
+                DrainDeferredIntoWaitingQueue();
+                return true;
+            }
+
+            ticket = null;
+            return false;
+        }
+
+        public bool TryPromoteNextToSlot(out ActiveGuestTicket ticket, float patienceMultiplier = -1f)
+        {
+            int openSlot = FindFirstOpenSlotIndex();
+            if (openSlot < 0)
+            {
+                ticket = null;
+                return false;
+            }
+
+            if (!TryDequeueNextGuest(out ticket))
+            {
+                return false;
+            }
+
+            float effectiveMultiplier = patienceMultiplier > 0f ? patienceMultiplier : _patienceMultiplier;
+            PromoteToSlot(openSlot, ticket, effectiveMultiplier);
+            return true;
+        }
+
+        public void FillOpenCounterSlots()
+        {
+            while (!Clock.IsPaused && !IsNightCompleted)
+            {
+                if (!TryPromoteNextToSlot(out _, _patienceMultiplier))
+                {
+                    break;
+                }
+            }
+
+            CheckNightCompletion();
         }
 
         private void PopulateTrainSchedule(NightConfigSO config)
@@ -264,6 +419,12 @@ namespace NightPlatform.Shift
                 return;
             }
 
+            if (_counterCapacity > 1)
+            {
+                ScheduleMultiGuestWaves(orderedTickets, openingHour, remaining);
+                return;
+            }
+
             if (_trainHours.Count > 0)
             {
                 for (int i = 0; i < remaining; i++)
@@ -284,6 +445,56 @@ namespace NightPlatform.Shift
                     float hour = remaining > 1 ? spanStart + step * i : (spanStart + spanEnd) * 0.5f;
                     _scheduledSpawns.Add(new ScheduledSpawn(hour, orderedTickets[i + 1]));
                 }
+            }
+        }
+
+        private void ScheduleMultiGuestWaves(List<ActiveGuestTicket> orderedTickets, float openingHour, int remaining)
+        {
+            float maxSpawnHour = ShiftClock.EndHour - 0.15f;
+
+            if (_trainHours.Count > 0)
+            {
+                // Group passengers into natural 2-3 guest train waves so the player regularly sees
+                // multiple simultaneous visitors from Night 1 onward while finishing cleanly before 05:00.
+                int waveCount = Math.Min(_trainHours.Count, Math.Max(1, (remaining + 1) / 2));
+                var waveHours = new float[waveCount];
+                for (int w = 0; w < waveCount; w++)
+                {
+                    int trainIndex = waveCount == 1
+                        ? 0
+                        : (w * (_trainHours.Count - 1)) / (waveCount - 1);
+                    waveHours[w] = _trainHours[trainIndex];
+                }
+
+                var countPerWave = new int[waveCount];
+                for (int i = 0; i < remaining; i++)
+                {
+                    int waveIndex = i % waveCount;
+                    int indexInWave = countPerWave[waveIndex]++;
+                    float triggerHour = Math.Min(waveHours[waveIndex] + indexInWave * WaveStaggerHours, maxSpawnHour);
+                    _scheduledSpawns.Add(new ScheduledSpawn(triggerHour, orderedTickets[i + 1]));
+                }
+
+                _scheduledSpawns.Sort((a, b) => a.TriggerHour.CompareTo(b.TriggerHour));
+            }
+            else
+            {
+                float spanStart = openingHour + 0.35f;
+                float spanEnd = ShiftClock.EndHour - 0.5f;
+                int waveCount = Math.Max(1, (remaining + 1) / 2);
+                float step = waveCount > 1 ? (spanEnd - spanStart) / (waveCount - 1) : 0f;
+                var countPerWave = new int[waveCount];
+
+                for (int i = 0; i < remaining; i++)
+                {
+                    int waveIndex = i % waveCount;
+                    int indexInWave = countPerWave[waveIndex]++;
+                    float baseHour = waveCount > 1 ? spanStart + step * waveIndex : (spanStart + spanEnd) * 0.5f;
+                    float triggerHour = Math.Min(baseHour + indexInWave * WaveStaggerHours, maxSpawnHour);
+                    _scheduledSpawns.Add(new ScheduledSpawn(triggerHour, orderedTickets[i + 1]));
+                }
+
+                _scheduledSpawns.Sort((a, b) => a.TriggerHour.CompareTo(b.TriggerHour));
             }
         }
 
@@ -362,9 +573,10 @@ namespace NightPlatform.Shift
 
         private void EnqueueOrActivateGuest(ActiveGuestTicket ticket)
         {
-            if (ActiveGuest == null)
+            int openSlot = FindFirstOpenSlotIndex();
+            if (openSlot >= 0 && !Clock.IsPaused)
             {
-                PromoteToCounter(ticket);
+                PromoteToSlot(openSlot, ticket, _patienceMultiplier);
             }
             else if (_waitingQueue.Count < MaxWaitingQueue)
             {
@@ -384,54 +596,88 @@ namespace NightPlatform.Shift
             }
         }
 
-        private void PromoteToCounter(ActiveGuestTicket ticket)
+        private void PromoteToSlot(int slotIndex, ActiveGuestTicket ticket, float patienceMultiplier)
         {
-            ActiveGuest = ticket;
-            ActivePatience.StartFor(ticket.Patience);
+            ticket.SlotIndex = slotIndex;
+            ticket.PatienceTracker = _slotPatienceTrackers[slotIndex];
+            _counterSlots[slotIndex] = ticket;
+            _slotPatienceTrackers[slotIndex].StartForWithMultiplier(ticket.Patience, patienceMultiplier);
+            OnGuestArrivedAtSlot?.Invoke(slotIndex, ticket);
             OnGuestArrivedAtCounter?.Invoke(ticket);
         }
 
-        private void HandleActiveGuestPatienceExpired()
+        private void HandleSlotPatienceExpired(int slotIndex)
         {
-            if (ActiveGuest == null || IsNightCompleted)
+            ActiveGuestTicket timedOut = _counterSlots[slotIndex];
+            if (timedOut == null || IsNightCompleted)
             {
                 return;
             }
 
-            ActiveGuestTicket timedOut = ActiveGuest;
-            ActiveGuest = null;
+            _counterSlots[slotIndex] = null;
+            timedOut.SlotIndex = -1;
+            OnGuestTimedOutAtSlot?.Invoke(slotIndex, timedOut);
             OnGuestTimedOut?.Invoke(timedOut);
-            PromoteNextGuestOrCheckCompletion();
+
+            if (!Clock.IsPaused)
+            {
+                PromoteNextIntoSlotOrCheckCompletion(slotIndex);
+            }
+            else
+            {
+                CheckNightCompletion();
+            }
         }
 
-        private void PromoteNextGuestOrCheckCompletion()
+        private void PromoteNextIntoSlotOrCheckCompletion(int preferredSlotIndex)
         {
-            if (_waitingQueue.Count > 0)
+            if (preferredSlotIndex >= 0
+                && preferredSlotIndex < _counterCapacity
+                && _counterSlots[preferredSlotIndex] == null
+                && TryDequeueNextGuest(out ActiveGuestTicket next))
             {
-                ActiveGuestTicket next = _waitingQueue.Dequeue();
-                if (!Clock.IsShiftTimeOver)
-                {
-                    DrainDeferredIntoWaitingQueue();
-                }
-
-                PromoteToCounter(next);
-                return;
-            }
-
-            if (!Clock.IsShiftTimeOver && _deferredSpawns.Count > 0)
-            {
-                ActiveGuestTicket next = _deferredSpawns.Dequeue();
-                DrainDeferredIntoWaitingQueue();
-                PromoteToCounter(next);
+                PromoteToSlot(preferredSlotIndex, next, _patienceMultiplier);
                 return;
             }
 
             CheckNightCompletion();
         }
 
+        private int FindFirstOpenSlotIndex()
+        {
+            for (int i = 0; i < _counterCapacity; i++)
+            {
+                if (_counterSlots[i] == null)
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+
+        private int FindFirstOccupiedSlotIndex()
+        {
+            for (int i = 0; i < _counterCapacity; i++)
+            {
+                if (_counterSlots[i] != null)
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+
+        private ActiveGuestTicket GetFirstOccupiedGuest()
+        {
+            int index = FindFirstOccupiedSlotIndex();
+            return index >= 0 ? _counterSlots[index] : null;
+        }
+
         private void CheckNightCompletion()
         {
-            if (!IsNightCompleted && Clock.IsShiftTimeOver && ActiveGuest == null && _waitingQueue.Count == 0)
+            if (!IsNightCompleted && Clock.IsShiftTimeOver && ActiveCounterGuestCount == 0 && _waitingQueue.Count == 0)
             {
                 IsNightCompleted = true;
                 OnNightCompleted?.Invoke();

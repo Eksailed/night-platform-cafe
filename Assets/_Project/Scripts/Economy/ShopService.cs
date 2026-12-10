@@ -8,6 +8,8 @@ namespace NightPlatform.Economy
     {
         public const string IceTargetId = "ice";
         public const string PastryCaseTargetId = "pastry_case";
+        public const float MaxPatienceBonusPercent = 1.20f;
+        public const float MaxBrewSpeedBonus = 0.50f;
 
         private readonly WalletService _wallet;
         private readonly List<IngredientSO> _allIngredients;
@@ -251,6 +253,54 @@ namespace NightPlatform.Economy
             }
 
             return total;
+        }
+
+        public float GetTotalPatienceBonusPercent()
+        {
+            float total = 0f;
+            for (int i = 0; i < _allUpgrades.Count; i++)
+            {
+                var upgrade = _allUpgrades[i];
+                if (upgrade == null)
+                {
+                    continue;
+                }
+
+                bool owned = upgrade.isStoryOnly
+                    ? IsStoryUpgradeGranted(upgrade)
+                    : IsUpgradeOwned(upgrade.id);
+
+                if (owned && upgrade.patienceBonusPercent > 0f)
+                {
+                    total += upgrade.patienceBonusPercent;
+                }
+            }
+
+            return Math.Min(MaxPatienceBonusPercent, total);
+        }
+
+        public float GetTotalBrewSpeedBonus()
+        {
+            float total = 0f;
+            for (int i = 0; i < _allUpgrades.Count; i++)
+            {
+                var upgrade = _allUpgrades[i];
+                if (upgrade == null)
+                {
+                    continue;
+                }
+
+                bool owned = upgrade.isStoryOnly
+                    ? IsStoryUpgradeGranted(upgrade)
+                    : IsUpgradeOwned(upgrade.id);
+
+                if (owned && upgrade.brewSpeedBonus > 0f)
+                {
+                    total += upgrade.brewSpeedBonus;
+                }
+            }
+
+            return Math.Min(MaxBrewSpeedBonus, total);
         }
 
         private void UnlockDefaultIngredients()

@@ -9,7 +9,7 @@ namespace NightPlatform.Economy
 
         public event Action<int> OnBalanceChanged;
 
-        public WalletService(int initialBalance = 250)
+        public WalletService(int initialBalance = 180)
         {
             Balance = Mathf.Max(0, initialBalance);
         }

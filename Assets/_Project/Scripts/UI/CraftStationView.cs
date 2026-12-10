@@ -31,6 +31,11 @@ namespace NightPlatform.UI
         [SerializeField] private Text iceToggleLabel;
         [SerializeField] private Image iceToggleBackground;
 
+        [Header("Copper Hot-Water Kettle (Optional)")]
+        [SerializeField] private Button hotWaterKettleButton;
+        [SerializeField] private Image hotWaterKettleBackground;
+        [SerializeField] private Text hotWaterKettleLabel;
+
         [Header("Brew Mini-Game")]
         [SerializeField] private HoldPointerTrigger brewHoldTrigger;
         [SerializeField] private Image brewButtonBackground;
@@ -73,6 +78,9 @@ namespace NightPlatform.UI
         private static readonly Color JarHighlightGoldenTint = new Color(1.00f, 0.93f, 0.74f, 1f);
         private static readonly Color JarPressedAmberTint = new Color(0.86f, 0.70f, 0.46f, 1f);
         private static readonly Color JarDisabledTint = new Color(0.55f, 0.52f, 0.48f, 0.65f);
+        private static readonly Color KettleIdleSolidColor = new Color(0.38f, 0.24f, 0.16f, 1f);
+        private static readonly Color KettleActiveCopperGoldSolidColor = new Color(0.86f, 0.58f, 0.24f, 1f);
+        private static readonly Color KettleActiveCopperGoldSpriteTint = new Color(1.00f, 0.90f, 0.66f, 1f);
 
         private readonly List<Button> _spawnedButtons = new List<Button>();
         private Font _cachedFont;
@@ -91,6 +99,7 @@ namespace NightPlatform.UI
 
         public event Action<IngredientSO> OnIngredientClicked;
         public event Action OnIceToggled;
+        public event Action OnHotWaterClicked;
         public event Action OnBrewHoldStarted;
         public event Action OnBrewHoldReleased;
         public event Action OnDumpClicked;
@@ -102,6 +111,8 @@ namespace NightPlatform.UI
 
             if (iceToggleButton != null)
                 iceToggleButton.onClick.AddListener(() => OnIceToggled?.Invoke());
+            if (hotWaterKettleButton != null)
+                hotWaterKettleButton.onClick.AddListener(() => OnHotWaterClicked?.Invoke());
             if (dumpButton != null)
                 dumpButton.onClick.AddListener(() => OnDumpClicked?.Invoke());
             if (serveButton != null)
@@ -170,6 +181,9 @@ namespace NightPlatform.UI
             if (iceToggleButton != null)
                 iceToggleButton.gameObject.SetActive(availability != null && availability.IsIceUnlocked);
 
+            if (hotWaterKettleButton != null)
+                hotWaterKettleButton.gameObject.SetActive(availability == null || availability.IsUnlocked("liq_water"));
+
             _isPastryUnlocked = availability != null && availability.IsPastryUnlocked;
             if (HasCategoryTabs)
             {
@@ -198,6 +212,10 @@ namespace NightPlatform.UI
                         : availability.IsUnlocked(ing.id));
 
                 if (!unlocked) continue;
+
+                // Physical Copper Hot-Water Kettle replaces liq_water in the Milk/Liquids shelf tab.
+                if (hotWaterKettleButton != null && string.Equals(ing.id, "liq_water", StringComparison.Ordinal))
+                    continue;
 
                 Transform targetParent = GetParentForCategory(ing.category);
                 if (targetParent == null) continue;
@@ -240,6 +258,22 @@ namespace NightPlatform.UI
                 iceToggleBackground.color = cup.HasIce
                     ? new Color(0.28f, 0.56f, 0.72f, 1f)
                     : new Color(0.22f, 0.26f, 0.34f, 1f);
+
+            bool hasHotWater = cup.Liquid != null && string.Equals(cup.Liquid.id, "liq_water", StringComparison.Ordinal);
+            if (hotWaterKettleLabel != null)
+                hotWaterKettleLabel.text = hasHotWater ? "♨ Кипяток ✓" : "♨ Кипяток";
+            if (hotWaterKettleBackground != null)
+            {
+                bool hasCustomKettleSprite = hotWaterKettleBackground.sprite != null && hotWaterKettleBackground.sprite != uiWhiteSprite;
+                if (hasCustomKettleSprite)
+                {
+                    hotWaterKettleBackground.color = hasHotWater ? KettleActiveCopperGoldSpriteTint : Color.white;
+                }
+                else
+                {
+                    hotWaterKettleBackground.color = hasHotWater ? KettleActiveCopperGoldSolidColor : KettleIdleSolidColor;
+                }
+            }
 
             bool showSteam = cup.Base != null && !cup.HasIce;
             if (cupSteamVisual != null)
@@ -347,6 +381,8 @@ namespace NightPlatform.UI
             }
             if (iceToggleButton != null)
                 iceToggleButton.interactable = interactable;
+            if (hotWaterKettleButton != null)
+                hotWaterKettleButton.interactable = interactable;
             if (brewHoldTrigger != null)
                 brewHoldTrigger.interactable = interactable;
             if (!interactable)

@@ -74,8 +74,12 @@ namespace NightPlatform.Core
         private DialoguePhase _dialoguePhase = DialoguePhase.None;
         private NightConfigSO _currentNightConfig;
         private NightConfigSO _runtimeEndlessConfig;
-        private ActiveGuestTicket _currentTicket;
-        private OrderSpec _currentOrder;
+        private readonly ActiveGuestTicket[] _counterSlots = new ActiveGuestTicket[TrainAndQueueScheduler.MaxConcurrentCounterGuests];
+        private readonly OrderSpec[] _slotOrders = new OrderSpec[TrainAndQueueScheduler.MaxConcurrentCounterGuests];
+        private readonly List<string>[] _slotIntroLines = new List<string>[TrainAndQueueScheduler.MaxConcurrentCounterGuests];
+        private readonly bool[] _slotNeedsIntro = new bool[TrainAndQueueScheduler.MaxConcurrentCounterGuests];
+        private int _selectedSlotIndex = -1;
+        private int _dialogueSlotIndex = -1;
         private readonly List<string> _dialogueQueue = new List<string>();
         private int _dialogueIndex;
         private bool _suppressPauseToggleCallback;
@@ -130,7 +134,8 @@ namespace NightPlatform.Core
 
             if (_brewMiniGame.IsHolding)
             {
-                _brewMiniGame.Tick(dt);
+                float brewSpeedMultiplier = 1f + _shopService.GetTotalBrewSpeedBonus();
+                _brewMiniGame.Tick(dt * brewSpeedMultiplier);
                 if (craftStationView != null)
                     craftStationView.UpdateBrewBar(_brewMiniGame, IsSimplifiedBrewing(), _cup.Base != null);
             }
@@ -154,12 +159,16 @@ namespace NightPlatform.Core
             }
 
             if (customerCounterView != null)
+            {
                 customerCounterView.OnDialogueAdvanceClicked += HandleAdvanceDialogue;
+                customerCounterView.OnGuestSlotSelected += HandleGuestSlotSelected;
+            }
 
             if (craftStationView != null)
             {
                 craftStationView.OnIngredientClicked += HandleIngredientClicked;
                 craftStationView.OnIceToggled += HandleIceToggled;
+                craftStationView.OnHotWaterClicked += HandleHotWaterClicked;
                 craftStationView.OnBrewHoldStarted += HandleBrewHoldStarted;
                 craftStationView.OnBrewHoldReleased += HandleBrewHoldReleased;
                 craftStationView.OnDumpClicked += HandleDumpCup;
@@ -217,8 +226,8 @@ namespace NightPlatform.Core
                 if (audioController != null) audioController.PlayTrainPass();
             };
 
-            _scheduler.OnGuestArrivedAtCounter += HandleGuestArrived;
-            _scheduler.OnGuestTimedOut += HandleGuestTimedOut;
+            _scheduler.OnGuestArrivedAtSlot += HandleGuestArrivedAtSlot;
+            _scheduler.OnGuestTimedOutAtSlot += HandleGuestTimedOutAtSlot;
             _scheduler.OnNightCompleted += HandleNightCompleted;
         }
 
@@ -288,8 +297,7 @@ namespace NightPlatform.Core
         {
             _phase = GamePhase.EveningPrep;
             _dialoguePhase = DialoguePhase.None;
-            _currentTicket = null;
-            _currentOrder = null;
+            ClearAllSlotStates();
 
             int nightNum = Mathf.Max(1, _saveData.currentNight);
             bool isEndless = nightNum > 12;
@@ -364,7 +372,10 @@ namespace NightPlatform.Core
             _nightStoryNotes.Clear();
 
             _phase = GamePhase.ShiftRunning;
+            _dialoguePhase = DialoguePhase.None;
+            ClearAllSlotStates();
             _scheduler.Clock.ClearPauses();
+            float patienceMultiplier = 1f + _shopService.GetTotalPatienceBonusPercent();
             _scheduler.StartNight(
                 _currentNightConfig,
                 genericCustomers,
@@ -376,7 +387,9 @@ namespace NightPlatform.Core
                     var st = _storyService.GetCurrentStageData(c);
                     return (st != null && st.usePatienceOverride) ? (PatienceType?)st.stagePatienceOverride : null;
                 },
-                rng: _fallbackRng);
+                rng: _fallbackRng,
+                maxConcurrentCounterGuests: TrainAndQueueScheduler.MaxConcurrentCounterGuests,
+                patienceMultiplier: patienceMultiplier);
 
             if (hudView != null)
                 hudView.SetShopButtonInteractable(true);
@@ -401,87 +414,143 @@ namespace NightPlatform.Core
                 tutorialOverlay.BeginIfFirstNight(Mathf.Max(1, _saveData.currentNight));
         }
 
-        private void HandleGuestArrived(ActiveGuestTicket ticket)
+        private void HandleGuestArrivedAtSlot(int slotIndex, ActiveGuestTicket ticket)
         {
-            if (ticket == null) return;
-            _currentTicket = ticket;
-            _cup.Clear();
-            _brewMiniGame.Reset();
+            if (ticket == null || slotIndex < 0 || slotIndex >= _counterSlots.Length)
+                return;
+
+            _counterSlots[slotIndex] = ticket;
 
             CustomerSO customer = ticket.Customer;
             CustomerDialogueStage stageData = customer != null && customer.isStoryCharacter
                 ? _storyService.GetCurrentStageData(customer)
                 : null;
 
-            _currentOrder = ResolveOrderForGuest(ticket, stageData);
+            OrderSpec resolvedOrder = ResolveOrderForGuest(ticket, stageData);
+            ticket.Order = resolvedOrder;
+            _slotOrders[slotIndex] = resolvedOrder;
 
-            _dialogueQueue.Clear();
-            _dialogueIndex = 0;
-
+            var introLines = new List<string>();
             if (stageData != null && stageData.introLines != null && stageData.introLines.Length > 0)
             {
                 for (int i = 0; i < stageData.introLines.Length; i++)
                 {
                     if (!string.IsNullOrWhiteSpace(stageData.introLines[i]))
-                        _dialogueQueue.Add(stageData.introLines[i]);
+                        introLines.Add(stageData.introLines[i]);
                 }
             }
 
-            if (_currentOrder != null && !string.IsNullOrWhiteSpace(_currentOrder.displayPrompt))
-                _dialogueQueue.Add(_currentOrder.displayPrompt);
+            _slotIntroLines[slotIndex] = introLines;
+            _slotNeedsIntro[slotIndex] = introLines.Count > 0;
 
-            if (_dialogueQueue.Count == 0)
-                _dialogueQueue.Add("Добрый вечер! Согреете чем-нибудь вкусным?");
-
-            if (_dialogueQueue.Count > 1)
+            if (_dialoguePhase == DialoguePhase.None && (_selectedSlotIndex < 0 || GetSelectedTicket() == null))
             {
+                SelectCounterSlot(slotIndex);
+            }
+            else
+            {
+                RefreshCounterSlotsView();
+            }
+        }
+
+        private void HandleGuestSlotSelected(int slotIndex)
+        {
+            if (_phase != GamePhase.ShiftRunning || _dialoguePhase != DialoguePhase.None || _brewMiniGame.IsHolding)
+                return;
+            if (slotIndex < 0 || slotIndex >= _counterSlots.Length || _counterSlots[slotIndex] == null)
+                return;
+            if (slotIndex == _selectedSlotIndex)
+                return;
+
+            if (audioController != null) audioController.PlayUiClick();
+            SelectCounterSlot(slotIndex);
+        }
+
+        private void SelectCounterSlot(int slotIndex)
+        {
+            if (slotIndex < 0 || slotIndex >= _counterSlots.Length || _counterSlots[slotIndex] == null)
+            {
+                _selectedSlotIndex = -1;
+                RefreshCounterSlotsView();
+                return;
+            }
+
+            _selectedSlotIndex = slotIndex;
+            ActiveGuestTicket ticket = _counterSlots[slotIndex];
+            OrderSpec order = _slotOrders[slotIndex];
+
+            if (_slotNeedsIntro[slotIndex] && _slotIntroLines[slotIndex] != null && _slotIntroLines[slotIndex].Count > 0)
+            {
+                _dialogueQueue.Clear();
+                _dialogueIndex = 0;
+                for (int i = 0; i < _slotIntroLines[slotIndex].Count; i++)
+                    _dialogueQueue.Add(_slotIntroLines[slotIndex][i]);
+
+                string prompt = order != null && !string.IsNullOrWhiteSpace(order.displayPrompt)
+                    ? order.displayPrompt
+                    : "Добрый вечер! Согреете чем-нибудь вкусным?";
+                _dialogueQueue.Add(prompt);
+
                 _dialoguePhase = DialoguePhase.Intro;
+                _dialogueSlotIndex = slotIndex;
                 _scheduler.Clock.PushPause(PauseDialogue);
                 if (craftStationView != null) craftStationView.SetInteractable(false);
 
                 if (customerCounterView != null)
                 {
                     customerCounterView.ShowGuest(
-                        customer,
+                        ticket.Customer,
                         CustomerMood.Neutral,
                         ticket.Patience,
                         _dialogueQueue[0],
                         string.Empty,
                         true);
                 }
+
+                RefreshCounterSlotsView();
+                return;
             }
-            else
-            {
-                _dialoguePhase = DialoguePhase.None;
-                EnterCraftingForActiveGuest();
-            }
+
+            _dialoguePhase = DialoguePhase.None;
+            _dialogueSlotIndex = -1;
+            EnterCraftingForSelectedGuest();
         }
 
-        private void EnterCraftingForActiveGuest()
+        private void EnterCraftingForSelectedGuest()
         {
-            if (_currentTicket == null) return;
+            ActiveGuestTicket ticket = GetSelectedTicket();
+            if (ticket == null)
+                return;
 
-            string orderLine = _dialogueQueue.Count > 0
-                ? _dialogueQueue[_dialogueQueue.Count - 1]
-                : (_currentOrder != null ? _currentOrder.displayPrompt : "Мне бы чего-нибудь горячего.");
-            string hint = _currentOrder != null ? _currentOrder.hintSummary : string.Empty;
-            if (_currentOrder != null && _currentOrder.wantsPastry && !string.IsNullOrEmpty(hint))
+            OrderSpec order = GetSelectedOrder();
+            string orderLine = order != null && !string.IsNullOrWhiteSpace(order.displayPrompt)
+                ? order.displayPrompt
+                : "Добрый вечер! Согреете чем-нибудь вкусным?";
+            string hint = order != null ? order.hintSummary : string.Empty;
+            if (order != null && order.wantsPastry && !string.IsNullOrEmpty(hint))
                 hint += " + Выпечка";
+
+            CustomerPatienceTracker tracker = _scheduler.GetSlotPatience(_selectedSlotIndex);
 
             if (customerCounterView != null)
             {
                 customerCounterView.ShowGuest(
-                    _currentTicket.Customer,
+                    ticket.Customer,
                     CustomerMood.Neutral,
-                    _currentTicket.Patience,
+                    ticket.Patience,
                     orderLine,
                     hint,
                     false);
-                customerCounterView.UpdatePatience(
-                    _currentTicket.Patience,
-                    _scheduler.ActivePatience.HasTimer,
-                    _scheduler.ActivePatience.RemainingNormalized);
+                if (tracker != null)
+                {
+                    customerCounterView.UpdatePatience(
+                        ticket.Patience,
+                        tracker.HasTimer,
+                        tracker.RemainingNormalized);
+                }
             }
+
+            RefreshCounterSlotsView();
 
             if (craftStationView != null)
             {
@@ -500,37 +569,88 @@ namespace NightPlatform.Core
 
             if (_dialoguePhase == DialoguePhase.Intro)
             {
+                ActiveGuestTicket introTicket = _dialogueSlotIndex >= 0 && _dialogueSlotIndex < _counterSlots.Length
+                    ? _counterSlots[_dialogueSlotIndex]
+                    : GetSelectedTicket();
+
                 if (_dialogueIndex < _dialogueQueue.Count - 1)
                 {
-                    if (customerCounterView != null && _currentTicket != null)
+                    if (customerCounterView != null && introTicket != null)
                     {
                         customerCounterView.UpdateDialogueLine(
                             _dialogueQueue[_dialogueIndex],
                             CustomerMood.Thoughtful,
-                            _currentTicket.Customer,
+                            introTicket.Customer,
                             string.Empty,
                             true);
+                        RefreshCounterSlotsView();
                     }
                     return;
                 }
 
                 // Last line is the order prompt -> resume shift & start crafting!
+                if (_dialogueSlotIndex >= 0 && _dialogueSlotIndex < _slotNeedsIntro.Length)
+                    _slotNeedsIntro[_dialogueSlotIndex] = false;
+
                 _dialoguePhase = DialoguePhase.None;
+                _dialogueSlotIndex = -1;
                 _scheduler.Clock.PopPause(PauseDialogue);
-                EnterCraftingForActiveGuest();
+                EnterCraftingForSelectedGuest();
+                _scheduler.FillOpenCounterSlots();
+                RefreshCounterSlotsView();
                 return;
             }
 
-            // Reaction or Timeout goodbye finished -> complete guest!
+            bool wasReaction = _dialoguePhase == DialoguePhase.Reaction;
+            int finishedSlot = _dialogueSlotIndex;
+
             _dialoguePhase = DialoguePhase.None;
+            _dialogueSlotIndex = -1;
+            _selectedSlotIndex = -1;
             _scheduler.Clock.PopPause(PauseDialogue);
-            _currentTicket = null;
-            _currentOrder = null;
 
-            if (customerCounterView != null)
-                customerCounterView.ShowEmptyCounter("За окном проплывают огни состава…");
+            if (wasReaction && finishedSlot >= 0 && finishedSlot < _counterSlots.Length)
+            {
+                ClearSlotState(finishedSlot);
+                _scheduler.CompleteGuestInSlot(finishedSlot);
+            }
 
-            _scheduler.CompleteCurrentGuest();
+            _scheduler.FillOpenCounterSlots();
+
+            if (_phase != GamePhase.ShiftRunning)
+                return;
+
+            if (_dialoguePhase == DialoguePhase.None && (_selectedSlotIndex < 0 || GetSelectedTicket() == null))
+            {
+                int nextOccupied = FindFirstOccupiedSlot();
+                if (nextOccupied >= 0)
+                {
+                    SelectCounterSlot(nextOccupied);
+                }
+                else
+                {
+                    if (customerCounterView != null)
+                        customerCounterView.ShowEmptyCounter("За окном проплывают огни состава…");
+                    if (craftStationView != null)
+                    {
+                        craftStationView.SetInteractable(true);
+                        craftStationView.RefreshCupVisual(_cup, false);
+                        craftStationView.UpdateBrewBar(_brewMiniGame, IsSimplifiedBrewing(), _cup.Base != null);
+                    }
+                }
+            }
+        }
+
+        private void HandleHotWaterClicked()
+        {
+            if (_phase != GamePhase.ShiftRunning || _dialoguePhase != DialoguePhase.None)
+                return;
+
+            IngredientSO water = FindIngredientById("liq_water");
+            if (water == null)
+                return;
+
+            HandleIngredientClicked(water);
         }
 
         private void HandleIngredientClicked(IngredientSO ingredient)
@@ -553,7 +673,7 @@ namespace NightPlatform.Core
 
             if (craftStationView != null)
             {
-                craftStationView.RefreshCupVisual(_cup, _currentTicket != null);
+                craftStationView.RefreshCupVisual(_cup, GetSelectedTicket() != null);
                 craftStationView.UpdateBrewBar(_brewMiniGame, IsSimplifiedBrewing(), _cup.Base != null);
             }
         }
@@ -569,7 +689,7 @@ namespace NightPlatform.Core
             if (audioController != null) audioController.PlayUiClick();
 
             if (craftStationView != null)
-                craftStationView.RefreshCupVisual(_cup, _currentTicket != null);
+                craftStationView.RefreshCupVisual(_cup, GetSelectedTicket() != null);
         }
 
         private void HandleBrewHoldStarted()
@@ -596,7 +716,7 @@ namespace NightPlatform.Core
 
             if (craftStationView != null)
             {
-                craftStationView.RefreshCupVisual(_cup, _currentTicket != null);
+                craftStationView.RefreshCupVisual(_cup, GetSelectedTicket() != null);
                 craftStationView.UpdateBrewBar(_brewMiniGame, simplified, _cup.Base != null);
             }
         }
@@ -616,7 +736,7 @@ namespace NightPlatform.Core
 
             if (craftStationView != null)
             {
-                craftStationView.RefreshCupVisual(_cup, _currentTicket != null);
+                craftStationView.RefreshCupVisual(_cup, GetSelectedTicket() != null);
                 craftStationView.UpdateBrewBar(_brewMiniGame, IsSimplifiedBrewing(), _cup.Base != null);
             }
         }
@@ -632,7 +752,7 @@ namespace NightPlatform.Core
 
             if (craftStationView != null)
             {
-                craftStationView.RefreshCupVisual(_cup, _currentTicket != null);
+                craftStationView.RefreshCupVisual(_cup, GetSelectedTicket() != null);
                 craftStationView.UpdateBrewBar(_brewMiniGame, IsSimplifiedBrewing(), false);
             }
         }
@@ -641,10 +761,13 @@ namespace NightPlatform.Core
         {
             if (_phase != GamePhase.ShiftRunning || _dialoguePhase != DialoguePhase.None)
                 return;
-            if (_currentTicket == null || _currentOrder == null || !_cup.CanServe)
+
+            ActiveGuestTicket selectedTicket = GetSelectedTicket();
+            OrderSpec selectedOrder = GetSelectedOrder();
+            if (selectedTicket == null || selectedOrder == null || !_cup.CanServe)
                 return;
 
-            DrinkEvaluationResult eval = _drinkEvaluator.Evaluate(_cup, _currentOrder, allRecipes);
+            DrinkEvaluationResult eval = _drinkEvaluator.Evaluate(_cup, selectedOrder, allRecipes);
 
             // Check recipe book auto-discovery
             RecipeSO matched = eval.MatchedRecipe != null
@@ -661,8 +784,9 @@ namespace NightPlatform.Core
 
             // Compute payout & tips
             int subtotal = eval.BasePrice + (eval.PastryMatched ? eval.PastryBonusPrice : 0);
-            float fastBonus = _scheduler.ActivePatience.QualifiesForFastTip
-                ? _scheduler.ActivePatience.FastTipBonus
+            CustomerPatienceTracker selectedPatience = _scheduler.GetSlotPatience(_selectedSlotIndex);
+            float fastBonus = selectedPatience != null && selectedPatience.QualifiesForFastTip
+                ? selectedPatience.FastTipBonus
                 : 0f;
             float repBonus = _reputation.GetPassiveTipBonus();
             float decorBonus = _shopService.GetTotalDecorTipBonus();
@@ -699,7 +823,7 @@ namespace NightPlatform.Core
             }
 
             // Story reaction & progression
-            CustomerSO customer = _currentTicket.Customer;
+            CustomerSO customer = selectedTicket.Customer;
             string reactionLine = customer != null && customer.isStoryCharacter
                 ? _storyService.GetReactionLine(customer, eval.Tier)
                 : FormatGenericReaction(eval.Tier);
@@ -747,6 +871,7 @@ namespace NightPlatform.Core
                 : (eval.Tier == SatisfactionTier.Good ? CustomerMood.Neutral : CustomerMood.Tired);
 
             _dialoguePhase = DialoguePhase.Reaction;
+            _dialogueSlotIndex = _selectedSlotIndex;
             _dialogueQueue.Clear();
             _dialogueQueue.Add(reactionLine);
             _dialogueIndex = 0;
@@ -760,30 +885,56 @@ namespace NightPlatform.Core
                     customer,
                     feedbackSummary,
                     true);
+                RefreshCounterSlotsView();
             }
         }
 
-        private void HandleGuestTimedOut(ActiveGuestTicket ticket)
+        private void HandleGuestTimedOutAtSlot(int slotIndex, ActiveGuestTicket ticket)
         {
             if (ticket == null) return;
             _nightGuestsMissed++;
             _reputation.ApplyMissedGuest();
 
+            bool wasSelected = slotIndex == _selectedSlotIndex;
+            ClearSlotState(slotIndex);
+
             CustomerSO customer = ticket.Customer;
+            string guestName = customer != null && !string.IsNullOrEmpty(customer.displayName)
+                ? customer.displayName
+                : "Пассажир";
+
+            if (!wasSelected)
+            {
+                if (floatingFeedbackView != null)
+                {
+                    floatingFeedbackView.SpawnBadge(
+                        $"{guestName} ушёл(ла) на поезд (-0.1 ★)",
+                        new Color(0.92f, 0.52f, 0.44f, 1f));
+                }
+
+                RefreshCounterSlotsView();
+                return;
+            }
+
             string byeLine = customer != null && customer.isStoryCharacter
                 ? _storyService.GetTimeoutLine(customer)
                 : "Ой, мой поезд уже объявляют! Простите, не успеваю — загляну в другой раз!";
 
-            _cup.Clear();
-            _brewMiniGame.Reset();
+            if (FindFirstOccupiedSlot() < 0)
+            {
+                _cup.Clear();
+                _brewMiniGame.Reset();
+            }
+
             if (craftStationView != null)
             {
                 craftStationView.SetInteractable(false);
                 craftStationView.RefreshCupVisual(_cup, false);
-                craftStationView.UpdateBrewBar(_brewMiniGame, IsSimplifiedBrewing(), false);
+                craftStationView.UpdateBrewBar(_brewMiniGame, IsSimplifiedBrewing(), _cup.Base != null);
             }
 
             _dialoguePhase = DialoguePhase.Timeout;
+            _dialogueSlotIndex = slotIndex;
             _dialogueQueue.Clear();
             _dialogueQueue.Add(byeLine);
             _dialogueIndex = 0;
@@ -798,6 +949,7 @@ namespace NightPlatform.Core
                     byeLine,
                     "Гость поспешил на посадку (-0.1 ★)",
                     true);
+                RefreshCounterSlotsView();
             }
         }
 
@@ -905,6 +1057,8 @@ namespace NightPlatform.Core
                 if (audioController != null) audioController.SelectVinylTrack(upgrade.id);
             }
 
+            _scheduler.SetPatienceMultiplier(1f + _shopService.GetTotalPatienceBonusPercent());
+
             if (craftStationView != null)
                 craftStationView.RebuildIngredientButtons(allIngredients, _shopService);
             if (atmosphereView != null)
@@ -975,13 +1129,87 @@ namespace NightPlatform.Core
             if (atmosphereView != null)
                 atmosphereView.SetNightProgress(_scheduler.Clock.NormalizedProgress);
 
-            if (_currentTicket != null && _dialoguePhase == DialoguePhase.None && customerCounterView != null)
+            if (customerCounterView != null)
             {
-                customerCounterView.UpdatePatience(
-                    _currentTicket.Patience,
-                    _scheduler.ActivePatience.HasTimer,
-                    _scheduler.ActivePatience.RemainingNormalized);
+                ActiveGuestTicket selected = GetSelectedTicket();
+                if (selected != null && _dialoguePhase == DialoguePhase.None)
+                {
+                    CustomerPatienceTracker tracker = _scheduler.GetSlotPatience(_selectedSlotIndex);
+                    if (tracker != null)
+                    {
+                        customerCounterView.UpdatePatience(
+                            selected.Patience,
+                            tracker.HasTimer,
+                            tracker.RemainingNormalized);
+                    }
+                }
+
+                RefreshCounterSlotsView();
             }
+        }
+
+        private void RefreshCounterSlotsView()
+        {
+            if (customerCounterView != null)
+                customerCounterView.RefreshGuestSlots(_counterSlots, _selectedSlotIndex);
+        }
+
+        private ActiveGuestTicket GetSelectedTicket()
+        {
+            if (_selectedSlotIndex < 0 || _selectedSlotIndex >= _counterSlots.Length)
+                return null;
+            return _counterSlots[_selectedSlotIndex];
+        }
+
+        private OrderSpec GetSelectedOrder()
+        {
+            if (_selectedSlotIndex < 0 || _selectedSlotIndex >= _slotOrders.Length)
+                return null;
+            return _slotOrders[_selectedSlotIndex];
+        }
+
+        private int FindFirstOccupiedSlot()
+        {
+            for (int i = 0; i < _counterSlots.Length; i++)
+            {
+                if (_counterSlots[i] != null)
+                    return i;
+            }
+            return -1;
+        }
+
+        private void ClearSlotState(int slotIndex)
+        {
+            if (slotIndex < 0 || slotIndex >= _counterSlots.Length)
+                return;
+
+            _counterSlots[slotIndex] = null;
+            _slotOrders[slotIndex] = null;
+            _slotIntroLines[slotIndex] = null;
+            _slotNeedsIntro[slotIndex] = false;
+        }
+
+        private void ClearAllSlotStates()
+        {
+            for (int i = 0; i < _counterSlots.Length; i++)
+                ClearSlotState(i);
+            _selectedSlotIndex = -1;
+            _dialogueSlotIndex = -1;
+        }
+
+        private IngredientSO FindIngredientById(string ingredientId)
+        {
+            if (allIngredients == null || string.IsNullOrEmpty(ingredientId))
+                return null;
+
+            for (int i = 0; i < allIngredients.Count; i++)
+            {
+                IngredientSO ing = allIngredients[i];
+                if (ing != null && string.Equals(ing.id, ingredientId, StringComparison.Ordinal))
+                    return ing;
+            }
+
+            return null;
         }
 
         private NightConfigSO ResolveNightConfig(int nightNumber)
@@ -1005,7 +1233,7 @@ namespace NightPlatform.Core
             _runtimeEndlessConfig.weather = (WeatherType)_fallbackRng.Next(0, 4);
             _runtimeEndlessConfig.eventType = (NightEventType)_fallbackRng.Next(0, 4);
             _runtimeEndlessConfig.trainArrivalHours = new[] { 22.6f, 24.0f, 25.5f, 27.1f };
-            _runtimeEndlessConfig.genericGuestCount = 4;
+            _runtimeEndlessConfig.genericGuestCount = 6;
             _runtimeEndlessConfig.realSecondsPerGameHour = 34f;
             _runtimeEndlessConfig.forecastNote = "Свободная бесконечная смена: случайная погода и гости со всего маршрута.";
 

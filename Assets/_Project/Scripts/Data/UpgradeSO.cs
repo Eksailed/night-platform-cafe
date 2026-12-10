@@ -14,6 +14,8 @@ namespace NightPlatform.Data
         public Sprite icon;
         [Range(0f, 0.5f)] public float tipBonusPercent;
         [Range(0f, 0.25f)] public float brewSweetSpotBonus;
+        [Range(0f, 0.5f)] public float patienceBonusPercent;
+        [Range(0f, 0.4f)] public float brewSpeedBonus;
         public bool isStoryOnly;
     }
 }
