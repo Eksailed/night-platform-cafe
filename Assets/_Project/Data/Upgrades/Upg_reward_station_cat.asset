@@ -25,4 +25,6 @@ MonoBehaviour:
   icon: {fileID: 21300000, guid: 79f590805d8372044913f1e653b63849, type: 3}
   tipBonusPercent: 0.05
   brewSweetSpotBonus: 0
+  patienceBonusPercent: 0.08
+  brewSpeedBonus: 0
   isStoryOnly: 1

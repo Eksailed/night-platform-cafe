@@ -837,28 +837,28 @@ namespace NightPlatform.UI
 
         private static string BuildBonusPillText(UpgradeSO upgrade)
         {
-            bool hasTip = upgrade.tipBonusPercent > 0.001f;
-            bool hasSweet = upgrade.brewSweetSpotBonus > 0.001f;
+            var parts = new List<string>(3);
+            if (upgrade.patienceBonusPercent > 0.001f)
+                parts.Add($"+{Mathf.RoundToInt(upgrade.patienceBonusPercent * 100f)}% терпения");
+            if (upgrade.tipBonusPercent > 0.001f)
+                parts.Add($"+{Mathf.RoundToInt(upgrade.tipBonusPercent * 100f)}% чаевые");
+            if (upgrade.brewSpeedBonus > 0.001f)
+                parts.Add($"+{Mathf.RoundToInt(upgrade.brewSpeedBonus * 100f)}% скорость");
+            if (upgrade.brewSweetSpotBonus > 0.001f)
+                parts.Add($"+{Mathf.RoundToInt(upgrade.brewSweetSpotBonus * 100f)}% зона");
 
-            if (hasTip && hasSweet)
-            {
-                return $"+{Mathf.RoundToInt(upgrade.tipBonusPercent * 100f)}% чаевые · +{Mathf.RoundToInt(upgrade.brewSweetSpotBonus * 100f)}% зона";
-            }
-
-            if (hasTip)
-                return $"+{Mathf.RoundToInt(upgrade.tipBonusPercent * 100f)}% к чаевым";
-
-            if (hasSweet)
-                return $"Золотая зона +{Mathf.RoundToInt(upgrade.brewSweetSpotBonus * 100f)}%";
-
-            return string.Empty;
+            return parts.Count > 0 ? string.Join(" · ", parts) : string.Empty;
         }
 
         private static string BuildDescription(UpgradeSO upgrade)
         {
             string desc = upgrade.description ?? string.Empty;
+            if (upgrade.patienceBonusPercent > 0.001f)
+                desc += $" (+{Mathf.RoundToInt(upgrade.patienceBonusPercent * 100f)}% ко времени ожидания)";
             if (upgrade.tipBonusPercent > 0.001f)
                 desc += $" (+{Mathf.RoundToInt(upgrade.tipBonusPercent * 100f)}% к чаевым)";
+            if (upgrade.brewSpeedBonus > 0.001f)
+                desc += $" (+{Mathf.RoundToInt(upgrade.brewSpeedBonus * 100f)}% к скорости пролива)";
             if (upgrade.brewSweetSpotBonus > 0.001f)
                 desc += $" (золотая зона +{Mathf.RoundToInt(upgrade.brewSweetSpotBonus * 100f)}%)";
             return desc.Trim();

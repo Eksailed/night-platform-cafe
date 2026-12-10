@@ -17,15 +17,17 @@ MonoBehaviour:
   weather: 1
   eventType: 1
   forecastNote: "\u0421\u043A\u043E\u0440\u044B\u0439 \u211614 \u0437\u0430\u0434\u0435\u0440\u0436\u0438\u0432\u0430\u0435\u0442\u0441\u044F
-    \u2014 \u0432 \u0437\u0430\u043B\u0435 \u0431\u0443\u0434\u0435\u0442 \u0431\u043E\u043B\u044C\u0448\u0435
+    \u2014 \u0432 \u0437\u0430\u043B\u0435 \u0431\u0443\u0434\u0435\u0442 \u043C\u043D\u043E\u0433\u043E
     \u043D\u0435\u0441\u043F\u0435\u0448\u043D\u044B\u0445 \u0433\u043E\u0441\u0442\u0435\u0439."
   trainArrivalHours:
-  - 22.5
-  - 23.9
-  - 25.5
+  - 22.4
+  - 23.8
+  - 25.3
   - 27
   scheduledStoryCustomers:
   - {fileID: 11400000, guid: e3c3305db4e4beb4d904280aab77ba60, type: 2}
   - {fileID: 11400000, guid: f19f337a50f382145b45944bc45d22b2, type: 2}
-  genericGuestCount: 3
+  - {fileID: 11400000, guid: 19d560e210d590f44b717befa7889127, type: 2}
+  - {fileID: 11400000, guid: 14c6a53217d0c8945addec0cae04781c, type: 2}
+  genericGuestCount: 5
   realSecondsPerGameHour: 36

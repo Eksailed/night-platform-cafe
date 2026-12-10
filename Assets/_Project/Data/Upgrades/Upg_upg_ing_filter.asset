@@ -17,9 +17,11 @@ MonoBehaviour:
   description: "\u041E\u0442\u043A\u0440\u044B\u0432\u0430\u0435\u0442 \u0431\u0430\u0437\u0443
     \xAB\u0424\u0438\u043B\u044C\u0442\u0440-\u043A\u043E\u0444\u0435\xBB."
   type: 0
-  cost: 140
+  cost: 350
   targetId: base_filter
   icon: {fileID: 21300000, guid: 586a497da9406ef4eb674dee275c606d, type: 3}
   tipBonusPercent: 0
   brewSweetSpotBonus: 0
+  patienceBonusPercent: 0
+  brewSpeedBonus: 0
   isStoryOnly: 0

@@ -26,6 +26,9 @@ namespace NightPlatform.Editor
         private const string NightsDir = DataRoot + "/Nights";
         private const string ScenesDir = ProjectRoot + "/Scenes";
         private const string GeneratedArtDir = ProjectRoot + "/Art/Generated";
+        private const string Portraits100Dir = ProjectRoot + "/Art/Portraits100";
+        private const string PropsArtDir = ProjectRoot + "/Art/Props";
+        private const string ExteriorArtDir = ProjectRoot + "/Art/Exterior";
         private const string UiArtDir = ProjectRoot + "/Art/UI";
         private const string BrassUiDir = UiArtDir + "/Brass";
         private const string IconsUiDir = UiArtDir + "/Icons";
@@ -52,6 +55,8 @@ namespace NightPlatform.Editor
         private static Dictionary<string, Sprite> _brassSprites = new Dictionary<string, Sprite>();
         private static Dictionary<string, Sprite> _iconSprites = new Dictionary<string, Sprite>();
         private static Dictionary<string, Sprite> _drinkSprites = new Dictionary<string, Sprite>();
+        private static Dictionary<string, Sprite> _propSprites = new Dictionary<string, Sprite>();
+        private static Dictionary<string, Sprite> _exteriorSprites = new Dictionary<string, Sprite>();
 
         [MenuItem("NightPlatform/Generate All Content & Scenes")]
         public static void BuildAllFromMenu()
@@ -74,6 +79,8 @@ namespace NightPlatform.Editor
             _brassSprites = ImportAndLoadBrassUiSprites();
             _iconSprites = ImportAndLoadIconSprites();
             _drinkSprites = ImportAndLoadDrinkSprites();
+            _propSprites = ImportSpriteFolder(PropsArtDir);
+            _exteriorSprites = ImportSpriteFolder(ExteriorArtDir);
             var artSprites = ImportAndLoadGeneratedArt();
 
             var ingredients = GenerateIngredients();
@@ -155,10 +162,24 @@ namespace NightPlatform.Editor
         private static Dictionary<string, Sprite> ImportAndLoadGeneratedArt()
         {
             var dict = new Dictionary<string, Sprite>();
-            if (!Directory.Exists(GeneratedArtDir))
-                return dict;
+            LoadSpritesIntoDict(GeneratedArtDir, dict);
+            LoadSpritesIntoDict(Portraits100Dir, dict);
+            return dict;
+        }
 
-            string[] files = Directory.GetFiles(GeneratedArtDir, "*.png", SearchOption.TopDirectoryOnly);
+        private static Dictionary<string, Sprite> ImportSpriteFolder(string folder)
+        {
+            var dict = new Dictionary<string, Sprite>();
+            LoadSpritesIntoDict(folder, dict);
+            return dict;
+        }
+
+        private static void LoadSpritesIntoDict(string folder, Dictionary<string, Sprite> dict)
+        {
+            if (!Directory.Exists(folder))
+                return;
+
+            string[] files = Directory.GetFiles(folder, "*.png", SearchOption.TopDirectoryOnly);
             for (int i = 0; i < files.Length; i++)
             {
                 string assetPath = files[i].Replace('\\', '/');
@@ -170,7 +191,6 @@ namespace NightPlatform.Editor
                     dict[key] = sprite;
                 }
             }
-            return dict;
         }
 
         private static Dictionary<string, Sprite> ImportAndLoadBrassUiSprites()
@@ -262,6 +282,16 @@ namespace NightPlatform.Editor
         private static Sprite GetDrink(string key)
         {
             return _drinkSprites != null && _drinkSprites.TryGetValue(key, out Sprite s) ? s : null;
+        }
+
+        private static Sprite GetProp(string key)
+        {
+            return _propSprites != null && _propSprites.TryGetValue(key, out Sprite s) ? s : null;
+        }
+
+        private static Sprite GetExterior(string key)
+        {
+            return _exteriorSprites != null && _exteriorSprites.TryGetValue(key, out Sprite s) ? s : null;
         }
 
         private static void ConfigureSpriteImporter(string assetPath, Vector4 border = default)
@@ -997,18 +1027,61 @@ namespace NightPlatform.Editor
             generic.Add(BuildCustomer("gen_librarian", "Тамара", "Библиотекарь с книгами", false, PatienceType.Relaxed, new Color(0.60f, 0.52f, 0.74f), "char_gen_librarian", null));
             generic.Add(BuildCustomer("gen_stewardess", "Марина", "Бортпроводница на пересадке", false, PatienceType.Rushed, new Color(0.42f, 0.56f, 0.80f), "char_gen_stewardess", null));
 
+            // 14 Expanded Story Regulars -> Total 20 Story Characters
+            var expandedStory = NightPlatformGuestCatalog.GetExpandedStoryCustomers();
+            for (int i = 0; i < expandedStory.Count; i++)
+            {
+                var spec = expandedStory[i];
+                story.Add(BuildCustomer(
+                    spec.id,
+                    spec.displayName,
+                    spec.roleSubtitle,
+                    true,
+                    spec.defaultPatienceType,
+                    spec.accentColor,
+                    spec.artKey,
+                    spec.BuildDialogueStages(recMap)));
+            }
+
+            // 68 Expanded Generic Passengers -> Total 80 Unique Generic Passengers (100 Guests Total!)
+            var expandedGenerics = NightPlatformGuestCatalog.GetExpandedGenericCustomers();
+            for (int i = 0; i < expandedGenerics.Count; i++)
+            {
+                var spec = expandedGenerics[i];
+                generic.Add(BuildCustomer(
+                    spec.id,
+                    spec.displayName,
+                    spec.roleSubtitle,
+                    false,
+                    spec.defaultPatienceType,
+                    spec.accentColor,
+                    spec.artKey,
+                    null));
+            }
+
             return (story, generic);
         }
 
         #endregion
 
-        #region Upgrades (Shop + Story-Only Rewards)
+        #region Upgrades (Rebalanced 10-14 Night Economy + Story-Only Rewards)
 
         private static List<UpgradeSO> GenerateUpgrades()
         {
             var list = new List<UpgradeSO>();
 
-            void Add(string id, string name, string desc, UpgradeType type, int cost, string targetId, float tipBonus = 0f, float sweetBonus = 0f, bool storyOnly = false)
+            void Add(
+                string id,
+                string name,
+                string desc,
+                UpgradeType type,
+                int cost,
+                string targetId,
+                float tipBonus = 0f,
+                float sweetBonus = 0f,
+                bool storyOnly = false,
+                float patienceBonus = 0f,
+                float brewSpeed = 0f)
             {
                 string path = $"{UpgradesDir}/Upg_{id}.asset";
                 var u = CreateOrLoadAsset<UpgradeSO>(path);
@@ -1021,41 +1094,51 @@ namespace NightPlatform.Editor
                 u.icon = ResolveUpgradeIcon(id, targetId);
                 u.tipBonusPercent = tipBonus;
                 u.brewSweetSpotBonus = sweetBonus;
+                u.patienceBonusPercent = patienceBonus;
+                u.brewSpeedBonus = brewSpeed;
                 u.isStoryOnly = storyOnly;
                 EditorUtility.SetDirty(u);
                 list.Add(u);
             }
 
-            // Ingredient unlocks (one-time permanent unlock)
-            Add("upg_ing_ice", "Лёд и холодные стаканы", "Открывает переключатель льда для айс-латте, айс-рафа и холодного чая.", UpgradeType.Ingredient, 150, "ice");
-            Add("upg_ing_filter", "Воронка для фильтр-кофе", "Открывает базу «Фильтр-кофе».", UpgradeType.Ingredient, 140, "base_filter");
-            Add("upg_ing_green_tea", "Листовой зелёный чай", "Открывает базу «Зелёный чай».", UpgradeType.Ingredient, 130, "base_green_tea");
-            Add("upg_ing_oat_milk", "Овсяное молоко", "Открывает нежное растительное молоко.", UpgradeType.Ingredient, 160, "liq_oat_milk");
-            Add("upg_ing_cream", "Сливки для рафа", "Открывает сливки — основу фирменных рафов.", UpgradeType.Ingredient, 180, "liq_cream");
-            Add("upg_ing_caramel", "Карамельный сироп", "Открывает добавку «Карамель».", UpgradeType.Ingredient, 150, "addin_caramel");
-            Add("upg_ing_cardamom", "Молотый кардамон", "Открывает пряную добавку «Кардамон».", UpgradeType.Ingredient, 160, "addin_cardamom");
-            Add("upg_ing_ginger", "Корень имбиря", "Открывает согревающую добавку «Имбирь».", UpgradeType.Ingredient, 170, "addin_ginger");
-            Add("upg_ing_mint", "Свежая мята", "Открывает освежающую добавку «Мята».", UpgradeType.Ingredient, 140, "addin_mint");
-            Add("upg_ing_citrus", "Апельсиновая цедра", "Открывает ароматную добавку «Апельсиновая цедра».", UpgradeType.Ingredient, 160, "addin_citrus");
+            // Tier 1: Ingredient unlocks (320 - 580 ₽, meaningful across Nights 1-6)
+            Add("upg_ing_green_tea", "Листовой зелёный чай", "Открывает базу «Зелёный чай».", UpgradeType.Ingredient, 320, "base_green_tea");
+            Add("upg_ing_filter", "Воронка для фильтр-кофе", "Открывает базу «Фильтр-кофе».", UpgradeType.Ingredient, 350, "base_filter");
+            Add("upg_ing_ice", "Лёд и холодные стаканы", "Открывает переключатель льда для айс-латте, айс-рафа и холодного чая.", UpgradeType.Ingredient, 380, "ice");
+            Add("upg_ing_mint", "Свежая мята", "Открывает освежающую добавку «Мята».", UpgradeType.Ingredient, 420, "addin_mint");
+            Add("upg_ing_caramel", "Карамельный сироп", "Открывает добавку «Карамель».", UpgradeType.Ingredient, 440, "addin_caramel");
+            Add("upg_ing_oat_milk", "Овсяное молоко", "Открывает нежное растительное молоко.", UpgradeType.Ingredient, 460, "liq_oat_milk");
+            Add("upg_ing_citrus", "Апельсиновая цедра", "Открывает ароматную добавку «Апельсиновая цедра».", UpgradeType.Ingredient, 490, "addin_citrus");
+            Add("upg_ing_cardamom", "Молотый кардамон", "Открывает пряную добавку «Кардамон».", UpgradeType.Ingredient, 520, "addin_cardamom");
+            Add("upg_ing_ginger", "Корень имбиря", "Открывает согревающую добавку «Имбирь».", UpgradeType.Ingredient, 540, "addin_ginger");
+            Add("upg_ing_cream", "Сливки для рафа", "Открывает сливки — основу фирменных рафов.", UpgradeType.Ingredient, 580, "liq_cream");
 
-            // Equipment
-            Add("equip_grinder_mk2", "Кофемолка Mk2", "Расширяет золотую зону пролива эспрессо.", UpgradeType.Equipment, 260, "grinder_mk2", 0f, 0.14f);
-            Add("equip_steamer_mk2", "Паровик Mk2", "Делает пенку ровнее и добавляет комфорт в проливе.", UpgradeType.Equipment, 240, "steamer_mk2", 0.04f, 0.08f);
-            Add("equip_pastry_case", "Витрина с выпечкой", "Открывает круассан, булочку с корицей и лимонный кекс (+бонус к чеку).", UpgradeType.Equipment, 320, "pastry_case", 0.05f, 0f);
-            Add("equip_vinyl_player", "Виниловый проигрыватель", "Появляется на стойке и наполняет зал тёплым звуком.", UpgradeType.Equipment, 280, "vinyl_player", 0.05f, 0f);
+            // Tier 2 & 3: Equipment (780 - 2,200 ₽, visible 2D props on counter!)
+            Add("equip_steamer_mk2", "Паровик Mk2", "Медный паровик делает пенку ровнее и расширяет золотую зону.", UpgradeType.Equipment, 780, "steamer_mk2", 0.04f, 0.08f);
+            Add("equip_grinder_mk2", "Кофемолка Mk2", "Латунная кофемолка расширяет золотую зону пролива эспрессо.", UpgradeType.Equipment, 850, "grinder_mk2", 0f, 0.14f);
+            Add("equip_vinyl_player", "Виниловый проигрыватель", "Появляется на стойке, крутит пластинки и успокаивает очередь.", UpgradeType.Equipment, 1100, "vinyl_player", 0.05f, 0f, false, 0.08f);
+            Add("equip_pastry_case", "Витрина с выпечкой", "Стеклянный колпак с круассанами, булочками и кексами (+бонус к чеку).", UpgradeType.Equipment, 1250, "pastry_case", 0.05f, 0f);
+            Add("equip_double_portafilter", "Двойной холдер эспрессо", "Профессиональный рожок заметно ускоряет пролив и расширяет зону.", UpgradeType.Equipment, 2200, "double_portafilter", 0.04f, 0.10f, false, 0f, 0.25f);
 
-            // Purchasable Decor
-            Add("decor_fairy_lights", "Тёплая гирлянда", "Мягкие огоньки вдоль панорамного окна.", UpgradeType.Decor, 200, "decor_fairy_lights", 0.05f);
-            Add("decor_plants", "Растения на полке", "Живая зелень делает ночную стойку ещё уютнее.", UpgradeType.Decor, 220, "decor_plants", 0.05f);
-            Add("decor_neon_sign", "Неоновая вывеска «КОФЕ»", "Тёплое свечение, заметное прямо с перрона.", UpgradeType.Decor, 300, "decor_neon_sign", 0.07f);
-            Add("decor_curtains", "Уютные шторы", "Тяжёлые тёплые портьеры по краям окна.", UpgradeType.Decor, 250, "decor_curtains", 0.05f);
+            // Tier 2 & 3: Cozy Seating & Café Decor (580 - 1,650 ₽, every item has an illustrated 2D prop in the hall!)
+            Add("decor_fairy_lights", "Тёплая гирлянда", "Тёплые лампы Эдисона вдоль панорамных арок.", UpgradeType.Decor, 580, "decor_fairy_lights", 0.05f);
+            Add("decor_plants", "Растения на подоконнике", "Живая зелень в керамических горшках у окна.", UpgradeType.Decor, 640, "decor_plants", 0.05f, 0f, false, 0.05f);
+            Add("decor_bookshelf", "Полка с книгами и газетами", "Гости листают журналы и спокойнее ждут заказ.", UpgradeType.Decor, 720, "decor_bookshelf", 0.04f, 0f, false, 0.15f);
+            Add("decor_curtains", "Бархатные шторы", "Тяжёлые бордовые портьеры по краям окна защищают от сквозняка.", UpgradeType.Decor, 760, "decor_curtains", 0.05f, 0f, false, 0.06f);
+            Add("decor_chalkboard_menu", "Меловая доска «Меню ночи»", "Красивая вывеска с хитами вечера повышает чаевые.", UpgradeType.Decor, 820, "decor_chalkboard_menu", 0.08f);
+            Add("decor_bar_stools", "Барные стулья у стойки", "Удобные кожаные стулья — гости охотнее и дольше ждут напиток.", UpgradeType.Decor, 950, "decor_bar_stools", 0.04f, 0f, false, 0.18f);
+            Add("decor_heater_lamp", "Тёплый латунный обогреватель", "Согревает зал в непогоду и продлевает терпение пассажиров.", UpgradeType.Decor, 1150, "decor_heater_lamp", 0.06f, 0f, false, 0.14f);
+            Add("decor_neon_sign", "Неоновая вывеска «КОФЕ 24/7»", "Тёплое неоновое свечение, заметное прямо с перрона.", UpgradeType.Decor, 1350, "decor_neon_sign", 0.07f);
+            Add("decor_cafe_tables", "Уютные столики у окна", "Дубовые столики со свечами — пассажиры устраиваются с комфортом и почти не спешат.", UpgradeType.Decor, 1650, "decor_cafe_tables", 0.06f, 0f, false, 0.25f);
 
-            // Purchasable Music
-            Add("music_midnight_jazz", "Пластинка «Полночный джаз»", "Дополнительная спокойная пластинка для проигрывателя.", UpgradeType.Music, 190, "music_midnight_jazz", 0.03f);
+            // Vinyl Music Collection (520 - 840 ₽)
+            Add("music_midnight_jazz", "Пластинка «Полночный джаз»", "Спокойный ночной джаз для тёплой атмосферы.", UpgradeType.Music, 520, "music_midnight_jazz", 0.03f, 0f, false, 0.05f);
+            Add("music_rainy_lofi", "Пластинка «Дождливый лоу-фай»", "Мягкий винил с тёплым родесом под шум дождя.", UpgradeType.Music, 680, "music_rainy_lofi", 0.04f, 0f, false, 0.08f);
+            Add("music_station_waltz", "Пластинка «Ночной вальс вокзала»", "Ностальгический камерный вальс для долгих бесед у стойки.", UpgradeType.Music, 840, "music_station_waltz", 0.05f, 0f, false, 0.10f);
 
             // Story-Only Rewards (NEVER sold in shop!)
-            Add("reward_station_cat", "Станционный кот Рыжик", "Подарок Веры Павловны в 5-ю ночь. Живёт на подоконнике и мурчит, если погладить.", UpgradeType.Decor, 0, "reward_station_cat", 0.05f, 0f, true);
-            Add("reward_vinyl_ilya", "Авторская пластинка Ильи", "Подарок уличного музыканта на 3-й встрече.", UpgradeType.Music, 0, "reward_vinyl_ilya", 0.04f, 0f, true);
+            Add("reward_station_cat", "Станционный кот Рыжик", "Подарок Веры Павловны в 5-ю ночь. Живёт на подоконнике и мурчит, если погладить.", UpgradeType.Decor, 0, "reward_station_cat", 0.05f, 0f, true, 0.08f);
+            Add("reward_vinyl_ilya", "Авторская пластинка Ильи", "Подарок уличного музыканта на 3-й встрече.", UpgradeType.Music, 0, "reward_vinyl_ilya", 0.04f, 0f, true, 0.06f);
 
             return list;
         }
@@ -1083,12 +1166,20 @@ namespace NightPlatform.Editor
                 case "equip_steamer_mk2": return GetIcon("ico_upg_steamer");
                 case "equip_pastry_case": return GetIcon("ico_upg_pastry_case") ?? GetIcon("ico_pastry");
                 case "equip_vinyl_player": return GetIcon("ico_upg_vinyl");
+                case "equip_double_portafilter": return GetIcon("ico_upg_double_portafilter") ?? GetIcon("ico_upg_grinder");
                 case "music_midnight_jazz": return GetIcon("ico_upg_vinyl");
+                case "music_rainy_lofi": return GetIcon("ico_upg_vinyl_lofi") ?? GetIcon("ico_upg_vinyl");
+                case "music_station_waltz": return GetIcon("ico_upg_vinyl_waltz") ?? GetIcon("ico_upg_vinyl");
                 case "reward_vinyl_ilya": return GetIcon("ico_upg_vinyl");
                 case "decor_fairy_lights": return GetIcon("ico_upg_lights");
                 case "decor_plants": return GetIcon("ico_upg_plants");
                 case "decor_neon_sign": return GetIcon("ico_upg_neon");
                 case "decor_curtains": return GetIcon("ico_upg_curtains");
+                case "decor_bar_stools": return GetIcon("ico_upg_stools");
+                case "decor_cafe_tables": return GetIcon("ico_upg_tables");
+                case "decor_bookshelf": return GetIcon("ico_upg_bookshelf");
+                case "decor_heater_lamp": return GetIcon("ico_upg_heater");
+                case "decor_chalkboard_menu": return GetIcon("ico_upg_chalkboard");
                 case "reward_station_cat": return GetIcon("ico_star");
                 default: return GetIcon("ico_shop");
             }
@@ -1125,57 +1216,56 @@ namespace NightPlatform.Editor
             }
 
             // 6 Rain/Snowstorm nights (1, 3, 5, 7, 10, 12) >= 4 required!
-            // Every one of the 6 story guests appears exactly 4 times across Nights 1..12.
+            // All 20 story regulars visit across Nights 1..12 alongside lively 2-3 guest train waves.
             // Vera reaches stage 2 on Night 5 -> grants Station Cat!
             // Ilya reaches stage 2 on Night 7 -> grants Ilya's Vinyl!
-            // Stranger appears only on Rain/Snowstorm nights (3, 7, 10, 12)!
             Add(1, "Первая смена", WeatherType.Rain, NightEventType.None,
-                "Мелкий дождь за окном. Спокойное знакомство со стойкой и первыми завсегдатаями.",
-                new[] { 22.5f, 24.0f, 25.8f, 27.2f }, 2, 34f, "cust_matvey", "cust_vera");
+                "Мелкий дождь за окном. Знакомство со стойкой, первыми завсегдатаями и потоком пассажиров.",
+                new[] { 22.4f, 23.8f, 25.4f, 27.1f }, 4, 34f, "cust_matvey", "cust_vera", "cust_story_07");
 
             Add(2, "Звёздный перегон", WeatherType.Clear, NightEventType.None,
-                "Ясное холодное небо. Ждём ночную студентку и спешащего командировочного.",
-                new[] { 22.6f, 24.1f, 25.6f, 27.3f }, 3, 35f, "cust_alina", "cust_daniil");
+                "Ясное холодное небо. Ждём ночную студентку, программиста и оперную певицу.",
+                new[] { 22.5f, 23.9f, 25.5f, 27.2f }, 5, 35f, "cust_alina", "cust_daniil", "cust_story_08", "cust_story_09");
 
             Add(3, "Ночной ливень", WeatherType.Rain, NightEventType.DelayedExpress,
-                "Скорый №14 задерживается — в зале будет больше неспешных гостей.",
-                new[] { 22.5f, 23.9f, 25.5f, 27.0f }, 3, 36f, "cust_ilya", "cust_stranger");
+                "Скорый №14 задерживается — в зале будет много неспешных гостей.",
+                new[] { 22.4f, 23.8f, 25.3f, 27.0f }, 5, 36f, "cust_ilya", "cust_stranger", "cust_story_10", "cust_story_11");
 
             Add(4, "Туман над путями", WeatherType.Fog, NightEventType.None,
-                "Густой туман укрыл перрон. Огни кофейни служат ориентиром для поездов.",
-                new[] { 22.7f, 24.2f, 25.7f, 27.4f }, 3, 36f, "cust_matvey", "cust_vera");
+                "Густой туман укрыл перрон. Огни кофейни служат ориентиром для поездов и ночного трамвая.",
+                new[] { 22.5f, 24.0f, 25.6f, 27.3f }, 5, 36f, "cust_matvey", "cust_vera", "cust_story_12", "cust_story_13");
 
             Add(5, "Тёплый подоконник", WeatherType.Rain, NightEventType.None,
                 "Промозглый дождь. Вера Павловна обещала привести необычного пушистого гостя!",
-                new[] { 22.6f, 24.0f, 25.8f, 27.2f }, 3, 36f, "cust_vera", "cust_alina");
+                new[] { 22.5f, 23.9f, 25.5f, 27.1f }, 5, 36f, "cust_vera", "cust_alina", "cust_story_14", "cust_story_15");
 
             Add(6, "Час пик электричек", WeatherType.Clear, NightEventType.RushHour,
                 "Много пересадок и торопливых пассажиров — быстрая подача принесёт щедрые чаевые.",
-                new[] { 22.4f, 23.7f, 25.1f, 26.6f, 27.7f }, 4, 36f, "cust_daniil", "cust_ilya");
+                new[] { 22.3f, 23.6f, 25.0f, 26.5f, 27.6f }, 6, 36f, "cust_daniil", "cust_ilya", "cust_story_16", "cust_story_17");
 
             Add(7, "Первый снегопад", WeatherType.Snowstorm, NightEventType.QuietSnowfall,
                 "За окном кружит снег. Идеальный вечер для тёплой музыки и пряных напитков.",
-                new[] { 22.6f, 24.2f, 25.9f, 27.3f }, 3, 36f, "cust_ilya", "cust_stranger");
+                new[] { 22.5f, 24.0f, 25.7f, 27.2f }, 6, 36f, "cust_ilya", "cust_stranger", "cust_story_18", "cust_story_19");
 
             Add(8, "Поздний экспресс", WeatherType.Fog, NightEventType.DelayedExpress,
                 "Туман задержал составы — у гостей есть время поговорить по душам.",
-                new[] { 22.5f, 24.0f, 25.6f, 27.2f }, 4, 36f, "cust_matvey", "cust_daniil");
+                new[] { 22.4f, 23.9f, 25.5f, 27.1f }, 6, 36f, "cust_matvey", "cust_daniil", "cust_story_20", "cust_story_07");
 
             Add(9, "Морозная ясность", WeatherType.Clear, NightEventType.RushHour,
                 "Оживлённая ночь перед выходными. Алина готовится к защите диплома.",
-                new[] { 22.4f, 23.8f, 25.2f, 26.8f }, 4, 36f, "cust_alina", "cust_vera");
+                new[] { 22.3f, 23.7f, 25.1f, 26.7f }, 6, 36f, "cust_alina", "cust_vera", "cust_story_08", "cust_story_12");
 
             Add(10, "Осенняя оттепель", WeatherType.Rain, NightEventType.DelayedExpress,
                 "Дождь стучит по стеклу. Старые воспоминания вокзала оживают за стойкой.",
-                new[] { 22.6f, 24.1f, 25.7f, 27.3f }, 4, 36f, "cust_stranger", "cust_ilya");
+                new[] { 22.5f, 24.0f, 25.6f, 27.2f }, 6, 36f, "cust_stranger", "cust_ilya", "cust_story_14", "cust_story_18");
 
             Add(11, "Прощальный рейс", WeatherType.Fog, NightEventType.None,
                 "Тихая туманная ночь. Матвей и Даниил заходят уже совсем без спешки.",
-                new[] { 22.7f, 24.3f, 25.9f, 27.4f }, 3, 36f, "cust_matvey", "cust_daniil");
+                new[] { 22.6f, 24.2f, 25.8f, 27.3f }, 6, 36f, "cust_matvey", "cust_daniil", "cust_story_16", "cust_story_20");
 
             Add(12, "Огни двенадцатой ночи", WeatherType.Snowstorm, NightEventType.QuietSnowfall,
                 "Финальная ночь истории. Снег за окном и тёплый финал всех судеб перрона.",
-                new[] { 22.5f, 24.0f, 25.7f, 27.2f }, 4, 38f, "cust_alina", "cust_stranger");
+                new[] { 22.4f, 23.9f, 25.6f, 27.2f }, 7, 38f, "cust_alina", "cust_stranger", "cust_story_09", "cust_story_15");
 
             return nights;
         }
@@ -1191,6 +1281,8 @@ namespace NightPlatform.Editor
             _brassSprites = ImportAndLoadBrassUiSprites();
             _iconSprites = ImportAndLoadIconSprites();
             _drinkSprites = ImportAndLoadDrinkSprites();
+            _propSprites = ImportSpriteFolder(PropsArtDir);
+            _exteriorSprites = ImportSpriteFolder(ExteriorArtDir);
             _whiteSprite = AssetDatabase.LoadAssetAtPath<Sprite>(WhiteSpritePath);
 
             // Camera
@@ -1434,6 +1526,8 @@ namespace NightPlatform.Editor
             _brassSprites = ImportAndLoadBrassUiSprites();
             _iconSprites = ImportAndLoadIconSprites();
             _drinkSprites = ImportAndLoadDrinkSprites();
+            _propSprites = ImportSpriteFolder(PropsArtDir);
+            _exteriorSprites = ImportSpriteFolder(ExteriorArtDir);
             _whiteSprite = AssetDatabase.LoadAssetAtPath<Sprite>(WhiteSpritePath);
 
             // 1. Camera
@@ -1472,6 +1566,8 @@ namespace NightPlatform.Editor
             audioSo.FindProperty("defaultLoFiTrack").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(ProjectRoot + "/Audio/Music/vinyl_default.wav");
             audioSo.FindProperty("ilyaVinylTrack").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(ProjectRoot + "/Audio/Music/vinyl_ilya.wav");
             audioSo.FindProperty("midnightJazzTrack").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(ProjectRoot + "/Audio/Music/vinyl_midnight_jazz.wav");
+            audioSo.FindProperty("rainyLofiTrack").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(ProjectRoot + "/Audio/Music/vinyl_rainy_lofi.wav");
+            audioSo.FindProperty("stationWaltzTrack").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(ProjectRoot + "/Audio/Music/vinyl_station_waltz.wav");
             audioSo.FindProperty("rainLoopClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(ProjectRoot + "/Audio/Ambient/amb_rain.wav");
             audioSo.FindProperty("snowLoopClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(ProjectRoot + "/Audio/Ambient/amb_snow.wav");
             audioSo.FindProperty("stationAmbientClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(ProjectRoot + "/Audio/Ambient/amb_clear.wav");
@@ -1492,27 +1588,36 @@ namespace NightPlatform.Editor
             // 6. Responsive Canvas (1920x1080 Expand)
             var canvas = CreateResponsiveCanvas("CafeCanvas");
 
-            // 6A. Full-Bleed Atmospheric Backdrop (extends up to 21:9 with zero black bars)
+            // 6A. Full-Bleed Atmospheric Backdrop (Animated Exterior Street & Platform BEHIND Cutout Arched Window!)
             var backdropRoot = new GameObject("FullBleedBackdrop", typeof(RectTransform));
             backdropRoot.transform.SetParent(canvas.transform, false);
             StretchFull(backdropRoot.GetComponent<RectTransform>());
 
-            // Single seamless full-bleed cafe room background (zero horizontal split line!)
-            Sprite cafeRoomSp = artSprites.TryGetValue("bg_cafe_unified", out Sprite unifiedBg) && unifiedBg != null
-                ? unifiedBg
-                : (artSprites.TryGetValue("bg_vintage_railway_window", out Sprite vintageWin) && vintageWin != null
-                    ? vintageWin
-                    : (artSprites.TryGetValue("bg_night_station", out Sprite wSp) ? wSp : _whiteSprite));
+            // Layer 1 (BEHIND GLASS): Animated Living Exterior Station Street (Sky/Dawn, Stars, Clouds, Platform, Express Train, Pedestrians, Rain/Snow/Mist, Sunbeams)
+            var animatedWindowView = BuildAnimatedExteriorWindow(backdropRoot.transform);
+
+            // Layer 2 (INTERIOR FRAME): Seamless Café Interior with Cutout Transparent Glass Panes!
+            Sprite cafeRoomSp = GetExterior("bg_cafe_interior_frame")
+                ?? (artSprites.TryGetValue("bg_cafe_unified", out Sprite unifiedBg) && unifiedBg != null
+                    ? unifiedBg
+                    : (artSprites.TryGetValue("bg_vintage_railway_window", out Sprite vintageWin) && vintageWin != null
+                        ? vintageWin
+                        : (artSprites.TryGetValue("bg_night_station", out Sprite wSp) ? wSp : _whiteSprite)));
             var windowBg = CreateImage(backdropRoot.transform, "CafeRoomBackground", cafeRoomSp != _whiteSprite ? Color.white : new Color(0.08f, 0.13f, 0.24f, 1f), cafeRoomSp);
             StretchFull(windowBg.rectTransform);
             windowBg.preserveAspect = false;
             windowBg.raycastTarget = false;
 
-            var windowTint = CreateImage(backdropRoot.transform, "WindowTintOverlay", new Color(0.08f, 0.14f, 0.24f, 0.16f), _whiteSprite);
+            // Connect subtle train micro-rumble to interior room frame
+            var awShakeSo = new SerializedObject(animatedWindowView);
+            awShakeSo.FindProperty("cafeFrameShakeTarget").objectReferenceValue = windowBg.rectTransform;
+            awShakeSo.ApplyModifiedPropertiesWithoutUndo();
+
+            var windowTint = CreateImage(backdropRoot.transform, "WindowTintOverlay", new Color(0.08f, 0.14f, 0.24f, 0.10f), _whiteSprite);
             windowTint.raycastTarget = false;
             StretchFull(windowTint.rectTransform);
 
-            var fogOverlay = CreateImage(backdropRoot.transform, "FogOverlay", new Color(0.72f, 0.78f, 0.86f, 0.22f), _whiteSprite);
+            var fogOverlay = CreateImage(backdropRoot.transform, "FogOverlay", new Color(0.72f, 0.78f, 0.86f, 0.18f), _whiteSprite);
             fogOverlay.raycastTarget = false;
             StretchFull(fogOverlay.rectTransform);
             fogOverlay.gameObject.SetActive(false);
@@ -1523,16 +1628,42 @@ namespace NightPlatform.Editor
             StretchFull(counterBg.rectTransform);
             counterBg.gameObject.SetActive(false);
 
-            // Visible Decor Slots on Window/Shelf
+            // Layer 3: Real Illustrated 2D Café Decor & Equipment Props (ZERO placeholder colored boxes!)
             var decorRoot = new GameObject("DecorSlots", typeof(RectTransform));
             decorRoot.transform.SetParent(backdropRoot.transform, false);
             StretchFull(decorRoot.GetComponent<RectTransform>());
 
-            var fairyVisual = CreateDecorBadge(decorRoot.transform, "FairyLightsVisual", "✦  ✦  ✦  ✦  ✦  ✦  ✦", new Vector2(0.08f, 0.85f), new Vector2(0.92f, 0.90f), new Color(1f, 0.84f, 0.36f, 0.22f), ColAmberSoft);
-            var plantsVisual = CreateDecorBadge(decorRoot.transform, "PlantsVisual", "🌿 Растения", new Vector2(0.02f, 0.50f), new Vector2(0.13f, 0.58f), new Color(0.18f, 0.34f, 0.22f, 0.88f), new Color(0.76f, 0.94f, 0.78f));
-            var neonVisual = CreateDecorBadge(decorRoot.transform, "NeonSignVisual", "КОФЕ 24/7", new Vector2(0.84f, 0.76f), new Vector2(0.97f, 0.84f), new Color(0.72f, 0.22f, 0.36f, 0.85f), new Color(1f, 0.86f, 0.90f));
-            var curtainsVisual = CreateDecorBadge(decorRoot.transform, "CurtainsVisual", "Уютные шторы", new Vector2(0.0f, 0.58f), new Vector2(0.07f, 0.89f), new Color(0.42f, 0.22f, 0.20f, 0.82f), ColCream);
-            var vinylVisual = CreateDecorBadge(decorRoot.transform, "VinylPlayerVisual", "♫ Винил", new Vector2(0.85f, 0.50f), new Vector2(0.97f, 0.58f), new Color(0.28f, 0.20f, 0.16f, 0.90f), ColAmberSoft);
+            var curtainsLeftImg = CreateDecorPropVisual(decorRoot.transform, "CurtainsLeftVisual", GetProp("prop_curtains_left"), new Vector2(0.00f, 0.43f), new Vector2(0.11f, 0.90f));
+            var curtainsRightImg = CreateDecorPropVisual(decorRoot.transform, "CurtainsRightVisual", GetProp("prop_curtains_right"), new Vector2(0.89f, 0.43f), new Vector2(1.00f, 0.90f));
+            var fairyImg = CreateDecorPropVisual(decorRoot.transform, "FairyLightsVisual", GetProp("prop_fairy_lights"), new Vector2(0.04f, 0.79f), new Vector2(0.96f, 0.91f), preserveAspect: false);
+            var chalkboardImg = CreateDecorPropVisual(decorRoot.transform, "ChalkboardMenuVisual", GetProp("prop_chalkboard_menu"), new Vector2(0.28f, 0.56f), new Vector2(0.39f, 0.78f));
+            var bookshelfImg = CreateDecorPropVisual(decorRoot.transform, "BookshelfVisual", GetProp("prop_bookshelf"), new Vector2(0.61f, 0.56f), new Vector2(0.72f, 0.78f));
+            var neonImg = CreateDecorPropVisual(decorRoot.transform, "NeonSignVisual", GetProp("prop_neon_sign"), new Vector2(0.75f, 0.73f), new Vector2(0.92f, 0.85f));
+            var plantsImg = CreateDecorPropVisual(decorRoot.transform, "PlantsVisual", GetProp("prop_plants"), new Vector2(0.05f, 0.43f), new Vector2(0.20f, 0.60f));
+            var heaterImg = CreateDecorPropVisual(decorRoot.transform, "HeaterLampVisual", GetProp("prop_heater_lamp"), new Vector2(0.89f, 0.42f), new Vector2(0.99f, 0.68f));
+            var cafeTablesImg = CreateDecorPropVisual(decorRoot.transform, "CafeTablesVisual", GetProp("prop_cafe_tables"), new Vector2(0.57f, 0.40f), new Vector2(0.83f, 0.57f));
+            var barStoolsImg = CreateDecorPropVisual(decorRoot.transform, "BarStoolsVisual", GetProp("prop_bar_stools"), new Vector2(0.21f, 0.38f), new Vector2(0.49f, 0.52f));
+
+            // Vinyl Turntable + Separate Continuously Spinning Vinyl Record Disc!
+            var vinylImg = CreateDecorPropVisual(decorRoot.transform, "VinylPlayerVisual", GetProp("prop_vinyl_player"), new Vector2(0.81f, 0.42f), new Vector2(0.95f, 0.57f));
+            var vinylDiscImg = CreateImage(vinylImg.transform, "VinylSpinningDisc", Color.white, GetProp("prop_vinyl_disc"));
+            vinylDiscImg.raycastTarget = false;
+            vinylDiscImg.preserveAspect = true;
+            vinylDiscImg.rectTransform.anchorMin = new Vector2(0.18f, 0.36f);
+            vinylDiscImg.rectTransform.anchorMax = new Vector2(0.66f, 0.88f);
+            vinylDiscImg.rectTransform.offsetMin = Vector2.zero;
+            vinylDiscImg.rectTransform.offsetMax = Vector2.zero;
+
+            // Countertop Equipment Upgrade Props (Grinder Mk2, Steamer Mk2, Glass Pastry Cloche!)
+            var grinderImg = CreateDecorPropVisual(decorRoot.transform, "GrinderMk2Visual", GetProp("prop_grinder_mk2"), new Vector2(0.12f, 0.27f), new Vector2(0.22f, 0.47f));
+            var steamerImg = CreateDecorPropVisual(decorRoot.transform, "SteamerMk2Visual", GetProp("prop_steamer_mk2"), new Vector2(0.00f, 0.08f), new Vector2(0.09f, 0.30f));
+            var pastryCaseImg = CreateDecorPropVisual(decorRoot.transform, "PastryCaseVisual", GetProp("prop_pastry_case"), new Vector2(0.55f, 0.35f), new Vector2(0.68f, 0.52f));
+
+            var fairyVisual = fairyImg.gameObject;
+            var plantsVisual = plantsImg.gameObject;
+            var neonVisual = neonImg.gameObject;
+            var curtainsVisual = curtainsLeftImg.gameObject;
+            var vinylVisual = vinylImg.gameObject;
 
             // Interactive Pettable Station Cat (Story Reward)
             var catRoot = new GameObject("StationCatRoot", typeof(RectTransform), typeof(Image), typeof(Button));
@@ -1586,6 +1717,20 @@ namespace NightPlatform.Editor
             atmosSo.FindProperty("neonSignVisual").objectReferenceValue = neonVisual;
             atmosSo.FindProperty("curtainsVisual").objectReferenceValue = curtainsVisual;
             atmosSo.FindProperty("vinylPlayerVisual").objectReferenceValue = vinylVisual;
+            atmosSo.FindProperty("animatedWindow").objectReferenceValue = animatedWindowView;
+            atmosSo.FindProperty("curtainsRightVisual").objectReferenceValue = curtainsRightImg.gameObject;
+            atmosSo.FindProperty("vinylDiscTransform").objectReferenceValue = vinylDiscImg.rectTransform;
+            atmosSo.FindProperty("grinderMk2Visual").objectReferenceValue = grinderImg.gameObject;
+            atmosSo.FindProperty("steamerMk2Visual").objectReferenceValue = steamerImg.gameObject;
+            atmosSo.FindProperty("pastryCaseVisual").objectReferenceValue = pastryCaseImg.gameObject;
+            atmosSo.FindProperty("barStoolsVisual").objectReferenceValue = barStoolsImg.gameObject;
+            atmosSo.FindProperty("cafeTablesVisual").objectReferenceValue = cafeTablesImg.gameObject;
+            atmosSo.FindProperty("bookshelfVisual").objectReferenceValue = bookshelfImg.gameObject;
+            atmosSo.FindProperty("heaterLampVisual").objectReferenceValue = heaterImg.gameObject;
+            atmosSo.FindProperty("chalkboardMenuVisual").objectReferenceValue = chalkboardImg.gameObject;
+            atmosSo.FindProperty("neonSignGraphic").objectReferenceValue = neonImg;
+            atmosSo.FindProperty("fairyLightsGraphic").objectReferenceValue = fairyImg;
+            atmosSo.FindProperty("heaterGlowGraphic").objectReferenceValue = heaterImg;
             atmosSo.FindProperty("stationCatRoot").objectReferenceValue = catRoot;
             atmosSo.FindProperty("petCatButton").objectReferenceValue = petCatBtn;
             atmosSo.FindProperty("catReactionBubble").objectReferenceValue = catBubble.gameObject;
@@ -1770,20 +1915,128 @@ namespace NightPlatform.Editor
             var area = new GameObject("CustomerCounterArea", typeof(RectTransform));
             area.transform.SetParent(parent, false);
             var areaRt = area.GetComponent<RectTransform>();
-            areaRt.anchorMin = new Vector2(0.02f, 0.41f);
-            areaRt.anchorMax = new Vector2(0.84f, 0.885f);
+            areaRt.anchorMin = new Vector2(0.01f, 0.41f);
+            areaRt.anchorMax = new Vector2(0.95f, 0.885f);
             areaRt.offsetMin = Vector2.zero;
             areaRt.offsetMax = Vector2.zero;
 
-            // Cozy Idle Banner (styled as recessed brass pill floating quietly in center-right)
+            // Cozy Idle Banner (styled as recessed brass pill floating quietly in center)
             var idleBanner = CreateImage(area.transform, "IdleBanner", new Color(1f, 1f, 1f, 0.92f), GetBrass("ui_brass_pill"));
             idleBanner.type = Image.Type.Sliced;
             idleBanner.rectTransform.anchorMin = new Vector2(0.24f, 0.34f);
-            idleBanner.rectTransform.anchorMax = new Vector2(0.84f, 0.56f);
+            idleBanner.rectTransform.anchorMax = new Vector2(0.76f, 0.56f);
             idleBanner.rectTransform.offsetMin = Vector2.zero;
             idleBanner.rectTransform.offsetMax = Vector2.zero;
             var idleTxt = CreateText(idleBanner.transform, "IdleText", "Ждём ночных пассажиров…", 24, FontStyle.Italic, ColCream, TextAnchor.MiddleCenter);
             StretchFull(idleTxt.rectTransform, 24f);
+
+            // ====== LEFT (0.00..0.55): 3 SIMULTANEOUS CLICKABLE GUEST SLOTS BEHIND COUNTER ======
+            var slotsRow = new GameObject("MultiGuestSlotsRow", typeof(RectTransform));
+            slotsRow.transform.SetParent(area.transform, false);
+            var slotsRowRt = slotsRow.GetComponent<RectTransform>();
+            slotsRowRt.anchorMin = new Vector2(0.00f, 0.00f);
+            slotsRowRt.anchorMax = new Vector2(0.55f, 1.00f);
+            slotsRowRt.offsetMin = Vector2.zero;
+            slotsRowRt.offsetMax = Vector2.zero;
+
+            var slotHandles = new (GameObject root, Button btn, Image highlight, Image portrait, Image fallback, Text initials, Text name, Image miniRing, GameObject miniRelaxed)[3];
+            for (int s = 0; s < 3; s++)
+            {
+                float xMin = s * 0.333f + 0.005f;
+                float xMax = (s + 1) * 0.333f - 0.005f;
+
+                var slotGo = new GameObject($"GuestSlot_{s}", typeof(RectTransform), typeof(Image), typeof(Button), typeof(TactileFeelAnimator));
+                slotGo.transform.SetParent(slotsRow.transform, false);
+                var sRt = slotGo.GetComponent<RectTransform>();
+                sRt.anchorMin = new Vector2(xMin, 0.00f);
+                sRt.anchorMax = new Vector2(xMax, 1.00f);
+                sRt.offsetMin = Vector2.zero;
+                sRt.offsetMax = Vector2.zero;
+
+                // Transparent click hitbox
+                var hitImg = slotGo.GetComponent<Image>();
+                hitImg.sprite = _whiteSprite;
+                hitImg.color = new Color(1f, 1f, 1f, 0.001f);
+                var slotBtn = slotGo.GetComponent<Button>();
+                slotBtn.targetGraphic = hitImg;
+
+                // Warm golden selection halo behind focused guest
+                var selHighlight = CreateImage(slotGo.transform, "SelectionHighlight", new Color(0.98f, 0.78f, 0.34f, 0.34f), GetBrass("ui_brass_pill"));
+                selHighlight.type = Image.Type.Sliced;
+                selHighlight.raycastTarget = false;
+                selHighlight.rectTransform.anchorMin = new Vector2(0.03f, 0.00f);
+                selHighlight.rectTransform.anchorMax = new Vector2(0.97f, 0.96f);
+                selHighlight.rectTransform.offsetMin = Vector2.zero;
+                selHighlight.rectTransform.offsetMax = Vector2.zero;
+
+                // Fallback medallion (hidden when cutout portrait is assigned)
+                var fbImg = CreateImage(slotGo.transform, "FallbackBadge", new Color(0.26f, 0.20f, 0.16f, 0.95f), GetBrass("ui_brass_round_btn"));
+                fbImg.preserveAspect = true;
+                fbImg.raycastTarget = false;
+                fbImg.rectTransform.anchorMin = new Vector2(0.14f, 0.24f);
+                fbImg.rectTransform.anchorMax = new Vector2(0.86f, 0.86f);
+                fbImg.rectTransform.offsetMin = Vector2.zero;
+                fbImg.rectTransform.offsetMax = Vector2.zero;
+                var fbTxt = CreateText(fbImg.transform, "Initials", "ГС", 38, FontStyle.Bold, ColAmberSoft, TextAnchor.MiddleCenter);
+                fbTxt.raycastTarget = false;
+                StretchFull(fbTxt.rectTransform);
+
+                // Cutout Character Portrait standing naturally behind the bar
+                var slotPortrait = CreateImage(slotGo.transform, "PortraitImage", Color.white, _whiteSprite);
+                slotPortrait.preserveAspect = true;
+                slotPortrait.raycastTarget = false;
+                slotPortrait.rectTransform.anchorMin = new Vector2(0.02f, 0.10f);
+                slotPortrait.rectTransform.anchorMax = new Vector2(0.98f, 0.96f);
+                slotPortrait.rectTransform.offsetMin = Vector2.zero;
+                slotPortrait.rectTransform.offsetMax = Vector2.zero;
+
+                // Compact Brass Nameplate at counter edge
+                var plate = CreateImage(slotGo.transform, "Nameplate", Color.white, GetBrass("ui_brass_pill"));
+                plate.type = Image.Type.Sliced;
+                plate.raycastTarget = false;
+                plate.rectTransform.anchorMin = new Vector2(0.04f, 0.01f);
+                plate.rectTransform.anchorMax = new Vector2(0.96f, 0.17f);
+                plate.rectTransform.offsetMin = Vector2.zero;
+                plate.rectTransform.offsetMax = Vector2.zero;
+
+                var sNameTxt = CreateText(plate.transform, "Name", "Гость", 18, FontStyle.Bold, ColAmberSoft, TextAnchor.MiddleCenter);
+                sNameTxt.raycastTarget = false;
+                sNameTxt.resizeTextForBestFit = true;
+                sNameTxt.resizeTextMinSize = 12;
+                sNameTxt.resizeTextMaxSize = 19;
+                StretchFull(sNameTxt.rectTransform, 6f);
+
+                // Mini Patience Radial Ring in upper-right corner of guest
+                var miniRingBg = CreateImage(slotGo.transform, "MiniPatienceBg", new Color(0.14f, 0.10f, 0.08f, 0.86f), GetBrass("ui_ring_bg"));
+                miniRingBg.preserveAspect = true;
+                miniRingBg.raycastTarget = false;
+                miniRingBg.rectTransform.anchorMin = new Vector2(0.70f, 0.76f);
+                miniRingBg.rectTransform.anchorMax = new Vector2(0.96f, 0.96f);
+                miniRingBg.rectTransform.offsetMin = Vector2.zero;
+                miniRingBg.rectTransform.offsetMax = Vector2.zero;
+
+                var miniFill = CreateImage(miniRingBg.transform, "MiniPatienceFill", new Color(0.92f, 0.68f, 0.24f, 1f), GetBrass("ui_ring_circle"));
+                miniFill.preserveAspect = true;
+                miniFill.raycastTarget = false;
+                StretchFull(miniFill.rectTransform);
+                miniFill.type = Image.Type.Filled;
+                miniFill.fillMethod = Image.FillMethod.Radial360;
+                miniFill.fillOrigin = (int)Image.Origin360.Top;
+                miniFill.fillClockwise = true;
+                miniFill.fillAmount = 1f;
+
+                var miniRel = CreateImage(slotGo.transform, "MiniRelaxedBadge", ColAmberSoft, GetIcon("ico_relaxed"));
+                miniRel.preserveAspect = true;
+                miniRel.raycastTarget = false;
+                miniRel.rectTransform.anchorMin = new Vector2(0.72f, 0.77f);
+                miniRel.rectTransform.anchorMax = new Vector2(0.95f, 0.95f);
+                miniRel.rectTransform.offsetMin = Vector2.zero;
+                miniRel.rectTransform.offsetMax = Vector2.zero;
+                miniRel.gameObject.SetActive(false);
+
+                slotGo.SetActive(false);
+                slotHandles[s] = (slotGo, slotBtn, selHighlight, slotPortrait, fbImg, fbTxt, sNameTxt, miniFill, miniRel.gameObject);
+            }
 
             // ====== LEFT: SEAMLESS CUTOUT CHARACTER STANDING BEHIND COUNTER (ZERO GRAY BOX!) ======
             var guestRoot = new GameObject("GuestRoot", typeof(RectTransform), typeof(CanvasGroup), typeof(GuestSlideAnimator));
@@ -1839,10 +2092,10 @@ namespace NightPlatform.Editor
             subTxt.rectTransform.offsetMin = Vector2.zero;
             subTxt.rectTransform.offsetMax = Vector2.zero;
 
-            // ====== RIGHT: PERFORATED CREAM RAILWAY TICKET CARD (EXACT OPTION 1 PHOTO!) ======
+            // ====== RIGHT (0.56..1.00): PERFORATED CREAM RAILWAY TICKET CARD ======
             var bubble = CreateImage(area.transform, "SpeechBubbleRoot", Color.white, GetBrass("ui_ticket_card"));
             bubble.type = Image.Type.Sliced;
-            bubble.rectTransform.anchorMin = new Vector2(0.41f, 0.16f);
+            bubble.rectTransform.anchorMin = new Vector2(0.56f, 0.14f);
             bubble.rectTransform.anchorMax = new Vector2(1.00f, 0.88f);
             bubble.rectTransform.offsetMin = Vector2.zero;
             bubble.rectTransform.offsetMax = Vector2.zero;
@@ -1955,6 +2208,24 @@ namespace NightPlatform.Editor
             so.FindProperty("idleBannerRoot").objectReferenceValue = idleBanner.gameObject;
             so.FindProperty("idleBannerText").objectReferenceValue = idleTxt;
             so.FindProperty("slideAnimator").objectReferenceValue = guestSlideAnim;
+
+            var slotsProp = so.FindProperty("guestSlots");
+            slotsProp.ClearArray();
+            for (int s = 0; s < slotHandles.Length; s++)
+            {
+                slotsProp.InsertArrayElementAtIndex(s);
+                var elem = slotsProp.GetArrayElementAtIndex(s);
+                elem.FindPropertyRelative("slotRoot").objectReferenceValue = slotHandles[s].root;
+                elem.FindPropertyRelative("selectButton").objectReferenceValue = slotHandles[s].btn;
+                elem.FindPropertyRelative("selectionHighlight").objectReferenceValue = slotHandles[s].highlight;
+                elem.FindPropertyRelative("portraitImage").objectReferenceValue = slotHandles[s].portrait;
+                elem.FindPropertyRelative("fallbackBadge").objectReferenceValue = slotHandles[s].fallback;
+                elem.FindPropertyRelative("initialsText").objectReferenceValue = slotHandles[s].initials;
+                elem.FindPropertyRelative("nameText").objectReferenceValue = slotHandles[s].name;
+                elem.FindPropertyRelative("miniPatienceRingFill").objectReferenceValue = slotHandles[s].miniRing;
+                elem.FindPropertyRelative("miniRelaxedBadge").objectReferenceValue = slotHandles[s].miniRelaxed;
+            }
+
             so.ApplyModifiedPropertiesWithoutUndo();
             return view;
         }
@@ -2065,7 +2336,7 @@ namespace NightPlatform.Editor
             cRt.offsetMax = Vector2.zero;
 
             // Left of Mug: Emerald-Green Enamel Brass "Пролив" Hold Button + Dump & Ice below
-            var brewHoldGo = new GameObject("BrewHoldButton", typeof(RectTransform), typeof(Image), typeof(HoldPointerTrigger));
+            var brewHoldGo = new GameObject("BrewHoldButton", typeof(RectTransform), typeof(Image), typeof(HoldPointerTrigger), typeof(TactileFeelAnimator));
             brewHoldGo.transform.SetParent(centerZone.transform, false);
             var bhRt = brewHoldGo.GetComponent<RectTransform>();
             bhRt.anchorMin = new Vector2(0.00f, 0.44f);
@@ -2081,11 +2352,52 @@ namespace NightPlatform.Editor
             var brewTrigger = brewHoldGo.GetComponent<HoldPointerTrigger>();
 
             var (dumpBtn, _) = CreateEnamelButtonAnchored(centerZone.transform, "DumpButton", "Вылить", "ui_enamel_btn_crimson", new Vector2(0.00f, 0.14f), new Vector2(0.32f, 0.40f), 20);
+            dumpBtn.gameObject.AddComponent<TactileFeelAnimator>();
 
-            // Right of Mug: Emerald-Green Enamel Brass "Подать" Button + Ice Toggle below
-            var (serveBtn, _) = CreateEnamelButtonAnchored(centerZone.transform, "ServeButton", "Подать", "ui_enamel_btn_green", new Vector2(0.68f, 0.44f), new Vector2(1.00f, 0.76f), 25);
+            // Right of Mug: Emerald-Green Enamel Brass "Подать" Button + Physical Copper Kettle (Кипяток) & Ice Toggle below!
+            var (serveBtn, _) = CreateEnamelButtonAnchored(centerZone.transform, "ServeButton", "Подать", "ui_enamel_btn_green", new Vector2(0.68f, 0.45f), new Vector2(1.00f, 0.77f), 25);
+            serveBtn.gameObject.AddComponent<TactileFeelAnimator>();
 
-            var (iceBtn, iceLbl) = CreateEnamelButtonAnchored(centerZone.transform, "IceToggleButton", "❄ Лёд: ВЫКЛ", "ui_brass_pill", new Vector2(0.68f, 0.14f), new Vector2(1.00f, 0.40f), 19);
+            // Dedicated Physical Copper Gooseneck Kettle Tap Button (replaces Hot Water inside Milk tab!)
+            var kettleGo = new GameObject("HotWaterKettleButton", typeof(RectTransform), typeof(Image), typeof(Button), typeof(TactileFeelAnimator));
+            kettleGo.transform.SetParent(centerZone.transform, false);
+            var kRt = kettleGo.GetComponent<RectTransform>();
+            kRt.anchorMin = new Vector2(0.68f, 0.13f);
+            kRt.anchorMax = new Vector2(0.835f, 0.42f);
+            kRt.offsetMin = Vector2.zero;
+            kRt.offsetMax = Vector2.zero;
+            var kettleBg = kettleGo.GetComponent<Image>();
+            kettleBg.sprite = GetBrass("ui_brass_pill");
+            kettleBg.type = Image.Type.Sliced;
+            kettleBg.color = new Color(0.88f, 0.56f, 0.34f, 1f);
+            var kettleBtn = kettleGo.GetComponent<Button>();
+
+            Sprite kettleIconSp = GetIcon("ico_kettle_hotwater") ?? GetIcon("ico_water");
+            if (kettleIconSp != null)
+            {
+                var kIcon = CreateImage(kettleGo.transform, "KettleIcon", Color.white, kettleIconSp);
+                kIcon.raycastTarget = false;
+                kIcon.preserveAspect = true;
+                kIcon.rectTransform.anchorMin = new Vector2(0.14f, 0.34f);
+                kIcon.rectTransform.anchorMax = new Vector2(0.86f, 0.94f);
+                kIcon.rectTransform.offsetMin = Vector2.zero;
+                kIcon.rectTransform.offsetMax = Vector2.zero;
+            }
+            var kettleLbl = CreateText(kettleGo.transform, "Label", "♨ Кипяток", 15, FontStyle.Bold, ColCream, TextAnchor.MiddleCenter);
+            kettleLbl.raycastTarget = false;
+            kettleLbl.resizeTextForBestFit = true;
+            kettleLbl.resizeTextMinSize = 11;
+            kettleLbl.resizeTextMaxSize = 16;
+            kettleLbl.rectTransform.anchorMin = new Vector2(0.04f, 0.03f);
+            kettleLbl.rectTransform.anchorMax = new Vector2(0.96f, 0.36f);
+            kettleLbl.rectTransform.offsetMin = Vector2.zero;
+            kettleLbl.rectTransform.offsetMax = Vector2.zero;
+
+            var (iceBtn, iceLbl) = CreateEnamelButtonAnchored(centerZone.transform, "IceToggleButton", "❄ Лёд", "ui_brass_pill", new Vector2(0.845f, 0.13f), new Vector2(1.00f, 0.42f), 16);
+            iceLbl.resizeTextForBestFit = true;
+            iceLbl.resizeTextMinSize = 11;
+            iceLbl.resizeTextMaxSize = 17;
+            iceBtn.gameObject.AddComponent<TactileFeelAnimator>();
             var iceBg = iceBtn.GetComponent<Image>();
 
             // Center Illustrated Podstakannik Glass Mug with Masked Liquid Layers + Rising Steam!
@@ -2274,6 +2586,9 @@ namespace NightPlatform.Editor
             so.FindProperty("iceToggleButton").objectReferenceValue = iceBtn;
             so.FindProperty("iceToggleLabel").objectReferenceValue = iceLbl;
             so.FindProperty("iceToggleBackground").objectReferenceValue = iceBg;
+            so.FindProperty("hotWaterKettleButton").objectReferenceValue = kettleBtn;
+            so.FindProperty("hotWaterKettleBackground").objectReferenceValue = kettleBg;
+            so.FindProperty("hotWaterKettleLabel").objectReferenceValue = kettleLbl;
             so.FindProperty("brewHoldTrigger").objectReferenceValue = brewTrigger;
             so.FindProperty("brewButtonBackground").objectReferenceValue = brewHoldBg;
             so.FindProperty("brewButtonLabel").objectReferenceValue = brewHoldLbl;
@@ -2936,7 +3251,7 @@ namespace NightPlatform.Editor
 
         private static Button CreateBrassRoundIconButton(Transform parent, string name, Sprite icon, float size)
         {
-            var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement), typeof(TactileFeelAnimator));
             go.transform.SetParent(parent, false);
             var le = go.GetComponent<LayoutElement>();
             le.minWidth = size;
@@ -3344,6 +3659,199 @@ namespace NightPlatform.Editor
             vlg.childForceExpandWidth = true;
             vlg.childForceExpandHeight = false;
             return card.gameObject;
+        }
+
+        private static Image CreateDecorPropVisual(Transform parent, string name, Sprite sprite, Vector2 anchorMin, Vector2 anchorMax, bool preserveAspect = true)
+        {
+            var img = CreateImage(parent, name, Color.white, sprite ?? _whiteSprite);
+            img.raycastTarget = false;
+            img.preserveAspect = preserveAspect;
+            img.rectTransform.anchorMin = anchorMin;
+            img.rectTransform.anchorMax = anchorMax;
+            img.rectTransform.offsetMin = Vector2.zero;
+            img.rectTransform.offsetMax = Vector2.zero;
+            img.gameObject.SetActive(false);
+            return img;
+        }
+
+        private static AnimatedStationWindowView BuildAnimatedExteriorWindow(Transform backdropParent)
+        {
+            var extRoot = new GameObject("AnimatedExteriorWindowRoot", typeof(RectTransform), typeof(AnimatedStationWindowView));
+            extRoot.transform.SetParent(backdropParent, false);
+            var extRt = extRoot.GetComponent<RectTransform>();
+            extRt.anchorMin = new Vector2(0f, 0.41f);
+            extRt.anchorMax = new Vector2(1f, 1.00f);
+            extRt.offsetMin = Vector2.zero;
+            extRt.offsetMax = Vector2.zero;
+
+            // 1. Dynamic Sky Gradient Backdrop (Indigo Night -> Lavender Twilight -> Apricot Sunrise!)
+            var skyImg = CreateImage(extRoot.transform, "SkyGradient", new Color(0.047f, 0.086f, 0.188f, 1f), _whiteSprite);
+            skyImg.raycastTarget = false;
+            StretchFull(skyImg.rectTransform);
+
+            // 2. Twinkling Stars (18 dots in upper sky)
+            var starDots = new List<RectTransform>();
+            var starRng = new System.Random(2205);
+            for (int i = 0; i < 18; i++)
+            {
+                var star = CreateImage(extRoot.transform, $"Star_{i}", new Color(1f, 0.96f, 0.82f, 0.85f), GetBrass("ui_ring_circle"));
+                star.raycastTarget = false;
+                float sx = (float)(starRng.NextDouble() * 0.92 + 0.04);
+                float sy = (float)(starRng.NextDouble() * 0.36 + 0.56);
+                float sz = (float)(starRng.NextDouble() * 4.5 + 3.0);
+                star.rectTransform.anchorMin = new Vector2(sx, sy);
+                star.rectTransform.anchorMax = new Vector2(sx, sy);
+                star.rectTransform.sizeDelta = new Vector2(sz, sz);
+                starDots.Add(star.rectTransform);
+            }
+
+            // 3. Arcing Moon / Sunrise Sun Disc
+            var moonSunImg = CreateImage(extRoot.transform, "MoonOrSun", new Color(0.92f, 0.95f, 1f, 0.94f), GetIcon("ico_moon") ?? GetBrass("ui_ring_circle"));
+            moonSunImg.raycastTarget = false;
+            moonSunImg.preserveAspect = true;
+            moonSunImg.rectTransform.anchorMin = new Vector2(0.5f, 0.66f);
+            moonSunImg.rectTransform.anchorMax = new Vector2(0.5f, 0.66f);
+            moonSunImg.rectTransform.sizeDelta = new Vector2(88f, 88f);
+
+            // 4. Slow Drifting Clouds (3 parallax layers)
+            var clouds = new List<RectTransform>();
+            Sprite cloudSp = GetExterior("ext_cloud");
+            float[] cloudX = { -460f, 120f, 640f };
+            float[] cloudY = { 170f, 120f, 195f };
+            Vector2[] cloudSz = { new Vector2(460f, 185f), new Vector2(540f, 210f), new Vector2(410f, 165f) };
+            for (int i = 0; i < 3; i++)
+            {
+                var cl = CreateImage(extRoot.transform, $"Cloud_{i}", new Color(0.34f, 0.40f, 0.56f, 0.38f), cloudSp ?? _whiteSprite);
+                cl.raycastTarget = false;
+                cl.preserveAspect = true;
+                cl.rectTransform.anchorMin = new Vector2(0.5f, 0.5f);
+                cl.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+                cl.rectTransform.sizeDelta = cloudSz[i];
+                cl.rectTransform.anchoredPosition = new Vector2(cloudX[i], cloudY[i]);
+                clouds.Add(cl.rectTransform);
+            }
+
+            // 5. Distant Lit Railway Station Platform & Streetlamps
+            Sprite platSp = GetExterior("ext_platform_layer");
+            if (platSp != null)
+            {
+                var platImg = CreateImage(extRoot.transform, "ExteriorPlatformLayer", Color.white, platSp);
+                platImg.raycastTarget = false;
+                platImg.preserveAspect = false;
+                platImg.rectTransform.anchorMin = new Vector2(0f, 0.00f);
+                platImg.rectTransform.anchorMax = new Vector2(1f, 0.86f);
+                platImg.rectTransform.offsetMin = Vector2.zero;
+                platImg.rectTransform.offsetMax = Vector2.zero;
+            }
+
+            // 6. Animated Gliding Night Express Train + Warm Headlight Cone!
+            Sprite trainSp = GetExterior("ext_train_express");
+            var trainImg = CreateImage(extRoot.transform, "ExpressTrain", Color.white, trainSp ?? _whiteSprite);
+            trainImg.raycastTarget = false;
+            trainImg.preserveAspect = true;
+            trainImg.rectTransform.anchorMin = new Vector2(0.5f, 0.30f);
+            trainImg.rectTransform.anchorMax = new Vector2(0.5f, 0.30f);
+            trainImg.rectTransform.sizeDelta = new Vector2(1680f, 255f);
+            trainImg.rectTransform.anchoredPosition = new Vector2(-1400f, 0f);
+
+            var headlight = CreateImage(trainImg.transform, "TrainHeadlightBeam", new Color(1f, 0.90f, 0.62f, 0.45f), GetExterior("ext_sunbeam") ?? _whiteSprite);
+            headlight.raycastTarget = false;
+            headlight.rectTransform.anchorMin = new Vector2(0.95f, 0.12f);
+            headlight.rectTransform.anchorMax = new Vector2(1.22f, 0.72f);
+            headlight.rectTransform.offsetMin = Vector2.zero;
+            headlight.rectTransform.offsetMax = Vector2.zero;
+
+            // 7. Walking Platform Pedestrians (5 stroll past the café window; swap to umbrellas in rain!)
+            var normalPedSprites = new List<Sprite>();
+            if (GetExterior("ext_pedestrian_1") != null) normalPedSprites.Add(GetExterior("ext_pedestrian_1"));
+            if (GetExterior("ext_pedestrian_2") != null) normalPedSprites.Add(GetExterior("ext_pedestrian_2"));
+            if (GetExterior("ext_pedestrian_3") != null) normalPedSprites.Add(GetExterior("ext_pedestrian_3"));
+
+            var umbrellaPedSprites = new List<Sprite>();
+            if (GetExterior("ext_pedestrian_umbrella") != null) umbrellaPedSprites.Add(GetExterior("ext_pedestrian_umbrella"));
+
+            var pedestrians = new List<RectTransform>();
+            float[] pedX = { -780f, -320f, 180f, 640f, 940f };
+            for (int i = 0; i < 5; i++)
+            {
+                Sprite sp = normalPedSprites.Count > 0 ? normalPedSprites[i % normalPedSprites.Count] : _whiteSprite;
+                var ped = CreateImage(extRoot.transform, $"Pedestrian_{i}", Color.white, sp);
+                ped.raycastTarget = false;
+                ped.preserveAspect = true;
+                ped.rectTransform.anchorMin = new Vector2(0.5f, 0.18f);
+                ped.rectTransform.anchorMax = new Vector2(0.5f, 0.18f);
+                ped.rectTransform.sizeDelta = new Vector2(110f, 192f);
+                ped.rectTransform.anchoredPosition = new Vector2(pedX[i], (i % 2 == 0) ? -4f : 6f);
+                pedestrians.Add(ped.rectTransform);
+            }
+
+            // 8. UI-Space Weather Behind Glass: Diagonal Rain Streaks, Drifting Snowflakes, Translucent Mist, Golden Dawn Sunbeams!
+            var rainStreaks = new List<RectTransform>();
+            var fxRng = new System.Random(7701);
+            for (int i = 0; i < 24; i++)
+            {
+                var r = CreateImage(extRoot.transform, $"RainStreak_{i}", new Color(0.76f, 0.86f, 0.98f, 0.38f), _whiteSprite);
+                r.raycastTarget = false;
+                r.rectTransform.anchorMin = new Vector2(0.5f, 0.5f);
+                r.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+                r.rectTransform.sizeDelta = new Vector2(2.5f, (float)(fxRng.NextDouble() * 34 + 28));
+                r.rectTransform.anchoredPosition = new Vector2((float)(fxRng.NextDouble() * 1900 - 950), (float)(fxRng.NextDouble() * 600 - 300));
+                r.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -14f);
+                r.gameObject.SetActive(false);
+                rainStreaks.Add(r.rectTransform);
+            }
+
+            var snowFlakes = new List<RectTransform>();
+            for (int i = 0; i < 24; i++)
+            {
+                var sn = CreateImage(extRoot.transform, $"SnowFlake_{i}", new Color(0.96f, 0.98f, 1f, 0.72f), GetBrass("ui_ring_circle"));
+                sn.raycastTarget = false;
+                float sSz = (float)(fxRng.NextDouble() * 8 + 5);
+                sn.rectTransform.anchorMin = new Vector2(0.5f, 0.5f);
+                sn.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+                sn.rectTransform.sizeDelta = new Vector2(sSz, sSz);
+                sn.rectTransform.anchoredPosition = new Vector2((float)(fxRng.NextDouble() * 1900 - 950), (float)(fxRng.NextDouble() * 600 - 300));
+                sn.gameObject.SetActive(false);
+                snowFlakes.Add(sn.rectTransform);
+            }
+
+            var mistImg = CreateImage(extRoot.transform, "MistLayer", new Color(0.76f, 0.82f, 0.90f, 0.28f), cloudSp ?? _whiteSprite);
+            mistImg.raycastTarget = false;
+            mistImg.rectTransform.anchorMin = new Vector2(0f, 0.05f);
+            mistImg.rectTransform.anchorMax = new Vector2(1f, 0.65f);
+            mistImg.rectTransform.offsetMin = Vector2.zero;
+            mistImg.rectTransform.offsetMax = Vector2.zero;
+            mistImg.gameObject.SetActive(false);
+
+            var sunbeamImg = CreateImage(extRoot.transform, "DawnSunbeamOverlay", new Color(1f, 0.88f, 0.62f, 0f), GetExterior("ext_sunbeam") ?? _whiteSprite);
+            sunbeamImg.raycastTarget = false;
+            sunbeamImg.preserveAspect = false;
+            sunbeamImg.rectTransform.anchorMin = new Vector2(0.05f, 0.00f);
+            sunbeamImg.rectTransform.anchorMax = new Vector2(0.95f, 1.00f);
+            sunbeamImg.rectTransform.offsetMin = Vector2.zero;
+            sunbeamImg.rectTransform.offsetMax = Vector2.zero;
+
+            var awView = extRoot.GetComponent<AnimatedStationWindowView>();
+            var awSo = new SerializedObject(awView);
+            awSo.FindProperty("skyGradientImage").objectReferenceValue = skyImg;
+            awSo.FindProperty("moonOrSunRect").objectReferenceValue = moonSunImg.rectTransform;
+            awSo.FindProperty("moonOrSunImage").objectReferenceValue = moonSunImg;
+            awSo.FindProperty("moonSprite").objectReferenceValue = GetIcon("ico_moon");
+            awSo.FindProperty("sunSprite").objectReferenceValue = GetBrass("ui_ring_circle");
+            awSo.FindProperty("sunbeamOverlay").objectReferenceValue = sunbeamImg;
+            AssignObjectList(awSo.FindProperty("starDots"), starDots);
+            AssignObjectList(awSo.FindProperty("cloudLayers"), clouds);
+            awSo.FindProperty("trainRect").objectReferenceValue = trainImg.rectTransform;
+            awSo.FindProperty("trainHeadlightBeam").objectReferenceValue = headlight;
+            AssignObjectList(awSo.FindProperty("pedestrianWalkers"), pedestrians);
+            AssignObjectList(awSo.FindProperty("normalPedestrianSprites"), normalPedSprites);
+            AssignObjectList(awSo.FindProperty("umbrellaPedestrianSprites"), umbrellaPedSprites);
+            AssignObjectList(awSo.FindProperty("rainStreakElements"), rainStreaks);
+            AssignObjectList(awSo.FindProperty("snowFlakeElements"), snowFlakes);
+            awSo.FindProperty("mistLayerImage").objectReferenceValue = mistImg;
+            awSo.ApplyModifiedPropertiesWithoutUndo();
+
+            return awView;
         }
 
         private static GameObject CreateDecorBadge(Transform parent, string name, string label, Vector2 anchorMin, Vector2 anchorMax, Color bgCol, Color txtCol)

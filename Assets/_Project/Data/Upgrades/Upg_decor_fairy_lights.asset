@@ -14,13 +14,15 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   id: decor_fairy_lights
   displayName: "\u0422\u0451\u043F\u043B\u0430\u044F \u0433\u0438\u0440\u043B\u044F\u043D\u0434\u0430"
-  description: "\u041C\u044F\u0433\u043A\u0438\u0435 \u043E\u0433\u043E\u043D\u044C\u043A\u0438
-    \u0432\u0434\u043E\u043B\u044C \u043F\u0430\u043D\u043E\u0440\u0430\u043C\u043D\u043E\u0433\u043E
-    \u043E\u043A\u043D\u0430."
+  description: "\u0422\u0451\u043F\u043B\u044B\u0435 \u043B\u0430\u043C\u043F\u044B
+    \u042D\u0434\u0438\u0441\u043E\u043D\u0430 \u0432\u0434\u043E\u043B\u044C \u043F\u0430\u043D\u043E\u0440\u0430\u043C\u043D\u044B\u0445
+    \u0430\u0440\u043E\u043A."
   type: 2
-  cost: 200
+  cost: 580
   targetId: decor_fairy_lights
   icon: {fileID: 21300000, guid: 9773de8c01ae484419289881e130bf5a, type: 3}
   tipBonusPercent: 0.05
   brewSweetSpotBonus: 0
+  patienceBonusPercent: 0
+  brewSpeedBonus: 0
   isStoryOnly: 0

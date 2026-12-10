@@ -21,12 +21,14 @@ MonoBehaviour:
     \u0435\u0441\u0442\u044C \u0432\u0440\u0435\u043C\u044F \u043F\u043E\u0433\u043E\u0432\u043E\u0440\u0438\u0442\u044C
     \u043F\u043E \u0434\u0443\u0448\u0430\u043C."
   trainArrivalHours:
-  - 22.5
-  - 24
-  - 25.6
-  - 27.2
+  - 22.4
+  - 23.9
+  - 25.5
+  - 27.1
   scheduledStoryCustomers:
   - {fileID: 11400000, guid: e5aa2548e749a52469c9cdb567b7be46, type: 2}
   - {fileID: 11400000, guid: c42f628132e309d479850d13798a9fc2, type: 2}
-  genericGuestCount: 4
+  - {fileID: 11400000, guid: 45944eb966878f14189c71537641cb08, type: 2}
+  - {fileID: 11400000, guid: 322dcc9fe3a88ff439a1d05e8d22ddd3, type: 2}
+  genericGuestCount: 6
   realSecondsPerGameHour: 36

@@ -419,6 +419,9 @@ namespace NightPlatform.Core
             if (ticket == null || slotIndex < 0 || slotIndex >= _counterSlots.Length)
                 return;
 
+            if (atmosphereView != null)
+                atmosphereView.NotifyGuestApproaching();
+
             _counterSlots[slotIndex] = ticket;
 
             CustomerSO customer = ticket.Customer;

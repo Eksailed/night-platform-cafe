@@ -19,9 +19,11 @@ MonoBehaviour:
     \u0434\u043E\u0431\u0430\u0432\u043A\u0443 \xAB\u0410\u043F\u0435\u043B\u044C\u0441\u0438\u043D\u043E\u0432\u0430\u044F
     \u0446\u0435\u0434\u0440\u0430\xBB."
   type: 0
-  cost: 160
+  cost: 490
   targetId: addin_citrus
   icon: {fileID: 21300000, guid: 557e5bb250eb0624e8bab64916edb316, type: 3}
   tipBonusPercent: 0
   brewSweetSpotBonus: 0
+  patienceBonusPercent: 0
+  brewSpeedBonus: 0
   isStoryOnly: 0

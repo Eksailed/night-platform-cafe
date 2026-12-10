@@ -14,13 +14,16 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   id: equip_steamer_mk2
   displayName: "\u041F\u0430\u0440\u043E\u0432\u0438\u043A Mk2"
-  description: "\u0414\u0435\u043B\u0430\u0435\u0442 \u043F\u0435\u043D\u043A\u0443
-    \u0440\u043E\u0432\u043D\u0435\u0435 \u0438 \u0434\u043E\u0431\u0430\u0432\u043B\u044F\u0435\u0442
-    \u043A\u043E\u043C\u0444\u043E\u0440\u0442 \u0432 \u043F\u0440\u043E\u043B\u0438\u0432\u0435."
+  description: "\u041C\u0435\u0434\u043D\u044B\u0439 \u043F\u0430\u0440\u043E\u0432\u0438\u043A
+    \u0434\u0435\u043B\u0430\u0435\u0442 \u043F\u0435\u043D\u043A\u0443 \u0440\u043E\u0432\u043D\u0435\u0435
+    \u0438 \u0440\u0430\u0441\u0448\u0438\u0440\u044F\u0435\u0442 \u0437\u043E\u043B\u043E\u0442\u0443\u044E
+    \u0437\u043E\u043D\u0443."
   type: 1
-  cost: 240
+  cost: 780
   targetId: steamer_mk2
   icon: {fileID: 21300000, guid: 0d6827a6ec3e6904d998bf00ed6c807e, type: 3}
   tipBonusPercent: 0.04
   brewSweetSpotBonus: 0.08
+  patienceBonusPercent: 0
+  brewSpeedBonus: 0
   isStoryOnly: 0
