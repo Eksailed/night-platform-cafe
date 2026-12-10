@@ -17,6 +17,15 @@ namespace NightPlatform.UI
         [SerializeField] private Transform pastryContainer;
         [SerializeField] private GameObject pastrySectionRoot;
 
+        [Header("Brass & Wood Shelf Tabs (Optional)")]
+        [SerializeField] private Button tabBasesButton;
+        [SerializeField] private Button tabLiquidsButton;
+        [SerializeField] private Button tabAddInsButton;
+        [SerializeField] private Button tabPastryButton;
+        [SerializeField] private GameObject basesPanelRoot;
+        [SerializeField] private GameObject liquidsPanelRoot;
+        [SerializeField] private GameObject addInsPanelRoot;
+
         [Header("Ice Toggle")]
         [SerializeField] private Button iceToggleButton;
         [SerializeField] private Text iceToggleLabel;
@@ -29,6 +38,7 @@ namespace NightPlatform.UI
         [SerializeField] private Image brewProgressFill;
         [SerializeField] private RectTransform brewSweetSpotMarker;
         [SerializeField] private Text brewStatusText;
+        [SerializeField] private AnalogBrewGaugeView analogBrewGauge;
 
         [Header("Cup Visual")]
         [SerializeField] private Image cupBaseLayer;
@@ -46,10 +56,29 @@ namespace NightPlatform.UI
         [SerializeField] private Button dumpButton;
         [SerializeField] private Button serveButton;
         [SerializeField] private Sprite uiWhiteSprite;
+        [SerializeField] private Sprite ingredientTileSprite;
+
+        private static readonly Color ActiveTabBrassColor = new Color(0.84f, 0.64f, 0.28f, 1f);
+        private static readonly Color InactiveTabWoodColor = new Color(0.32f, 0.23f, 0.16f, 0.94f);
+        private static readonly Color ActiveTabTextColor = new Color(0.18f, 0.12f, 0.07f, 1f);
+        private static readonly Color InactiveTabTextColor = new Color(0.92f, 0.86f, 0.76f, 1f);
+        private static readonly Color ServeReadyEmeraldColor = new Color(0.22f, 0.60f, 0.42f, 1f);
+        private static readonly Color ServeDisabledBronzeColor = new Color(0.32f, 0.24f, 0.17f, 0.88f);
 
         private readonly List<Button> _spawnedButtons = new List<Button>();
         private Font _cachedFont;
         private bool _stationInteractable = true;
+        private IngredientCategory _activeTab = IngredientCategory.Base;
+        private bool _isPastryUnlocked;
+        private bool _serveReadyTarget;
+        private float _serveHighlightT;
+        private bool _serveHighlightInitialized;
+
+        private bool HasCategoryTabs =>
+            tabBasesButton != null ||
+            tabLiquidsButton != null ||
+            tabAddInsButton != null ||
+            tabPastryButton != null;
 
         public event Action<IngredientSO> OnIngredientClicked;
         public event Action OnIceToggled;
@@ -69,11 +98,56 @@ namespace NightPlatform.UI
             if (serveButton != null)
                 serveButton.onClick.AddListener(() => OnServeClicked?.Invoke());
 
+            if (tabBasesButton != null)
+                tabBasesButton.onClick.AddListener(() => SelectCategoryTab(IngredientCategory.Base));
+            if (tabLiquidsButton != null)
+                tabLiquidsButton.onClick.AddListener(() => SelectCategoryTab(IngredientCategory.Liquid));
+            if (tabAddInsButton != null)
+                tabAddInsButton.onClick.AddListener(() => SelectCategoryTab(IngredientCategory.AddIn));
+            if (tabPastryButton != null)
+                tabPastryButton.onClick.AddListener(() => SelectCategoryTab(IngredientCategory.Pastry));
+
             if (brewHoldTrigger != null)
             {
                 brewHoldTrigger.OnHoldBegan += () => OnBrewHoldStarted?.Invoke();
                 brewHoldTrigger.OnHoldEnded += () => OnBrewHoldReleased?.Invoke();
             }
+
+            if (HasCategoryTabs)
+                ApplyCategoryTabVisuals();
+        }
+
+        private void Update()
+        {
+            if (serveButton == null || serveButton.image == null)
+                return;
+
+            float target = _serveReadyTarget ? 1f : 0f;
+            if (!_serveHighlightInitialized)
+            {
+                _serveHighlightT = target;
+                _serveHighlightInitialized = true;
+                ApplyServeButtonColor();
+                return;
+            }
+
+            if (Mathf.Abs(_serveHighlightT - target) > 0.001f)
+            {
+                float dt = Time.deltaTime;
+                float step = dt > 0f ? (dt / 0.16f) : 1f;
+                _serveHighlightT = Mathf.MoveTowards(_serveHighlightT, target, step);
+                ApplyServeButtonColor();
+            }
+        }
+
+        public void SelectCategoryTab(IngredientCategory category)
+        {
+            if (category == IngredientCategory.Pastry && !_isPastryUnlocked)
+                category = IngredientCategory.Base;
+
+            _activeTab = category;
+            if (HasCategoryTabs)
+                ApplyCategoryTabVisuals();
         }
 
         public void RebuildIngredientButtons(IReadOnlyList<IngredientSO> allIngredients, IIngredientAvailability availability)
@@ -87,9 +161,19 @@ namespace NightPlatform.UI
             if (iceToggleButton != null)
                 iceToggleButton.gameObject.SetActive(availability != null && availability.IsIceUnlocked);
 
-            bool showPastry = availability != null && availability.IsPastryUnlocked;
-            if (pastrySectionRoot != null)
-                pastrySectionRoot.SetActive(showPastry);
+            _isPastryUnlocked = availability != null && availability.IsPastryUnlocked;
+            if (HasCategoryTabs)
+            {
+                if (tabPastryButton != null)
+                    tabPastryButton.gameObject.SetActive(_isPastryUnlocked);
+                if (_activeTab == IngredientCategory.Pastry && !_isPastryUnlocked)
+                    _activeTab = IngredientCategory.Base;
+                ApplyCategoryTabVisuals();
+            }
+            else if (pastrySectionRoot != null)
+            {
+                pastrySectionRoot.SetActive(_isPastryUnlocked);
+            }
 
             if (allIngredients == null) return;
 
@@ -178,8 +262,18 @@ namespace NightPlatform.UI
                 }
             }
 
+            bool serveReady = _stationInteractable && canServeNow && cup.CanServe;
+            _serveReadyTarget = serveReady;
             if (serveButton != null)
-                serveButton.interactable = _stationInteractable && canServeNow && cup.CanServe;
+            {
+                serveButton.interactable = serveReady;
+                if (!_serveHighlightInitialized || !Application.isPlaying)
+                {
+                    _serveHighlightT = serveReady ? 1f : 0f;
+                    _serveHighlightInitialized = true;
+                    ApplyServeButtonColor();
+                }
+            }
             if (dumpButton != null)
                 dumpButton.interactable = _stationInteractable && (cup.Base != null || cup.Liquid != null || cup.HasIce || cup.Pastry != null || (cup.AddIns != null && cup.AddIns.Count > 0));
         }
@@ -187,6 +281,9 @@ namespace NightPlatform.UI
         public void UpdateBrewBar(BrewMiniGameModel brewModel, bool simplifiedMode, bool hasBase)
         {
             if (brewModel == null) return;
+
+            if (analogBrewGauge != null)
+                analogBrewGauge.UpdateGauge(brewModel, simplifiedMode, hasBase);
 
             if (brewProgressFill != null)
                 brewProgressFill.fillAmount = Mathf.Clamp01(brewModel.Progress);
@@ -245,9 +342,56 @@ namespace NightPlatform.UI
                 brewHoldTrigger.interactable = interactable;
             if (!interactable)
             {
-                if (serveButton != null) serveButton.interactable = false;
+                _serveReadyTarget = false;
+                if (serveButton != null)
+                {
+                    serveButton.interactable = false;
+                    if (!Application.isPlaying)
+                    {
+                        _serveHighlightT = 0f;
+                        ApplyServeButtonColor();
+                    }
+                }
                 if (dumpButton != null) dumpButton.interactable = false;
             }
+        }
+
+        private void ApplyServeButtonColor()
+        {
+            if (serveButton == null || serveButton.image == null)
+                return;
+
+            serveButton.image.color = Color.Lerp(ServeDisabledBronzeColor, ServeReadyEmeraldColor, _serveHighlightT);
+        }
+
+        private void ApplyCategoryTabVisuals()
+        {
+            if (basesPanelRoot != null)
+                basesPanelRoot.SetActive(_activeTab == IngredientCategory.Base);
+            if (liquidsPanelRoot != null)
+                liquidsPanelRoot.SetActive(_activeTab == IngredientCategory.Liquid);
+            if (addInsPanelRoot != null)
+                addInsPanelRoot.SetActive(_activeTab == IngredientCategory.AddIn);
+            if (pastrySectionRoot != null)
+                pastrySectionRoot.SetActive(_isPastryUnlocked && _activeTab == IngredientCategory.Pastry);
+
+            StyleTabButton(tabBasesButton, _activeTab == IngredientCategory.Base);
+            StyleTabButton(tabLiquidsButton, _activeTab == IngredientCategory.Liquid);
+            StyleTabButton(tabAddInsButton, _activeTab == IngredientCategory.AddIn);
+            StyleTabButton(tabPastryButton, _isPastryUnlocked && _activeTab == IngredientCategory.Pastry);
+        }
+
+        private static void StyleTabButton(Button tabButton, bool isActive)
+        {
+            if (tabButton == null)
+                return;
+
+            if (tabButton.image != null)
+                tabButton.image.color = isActive ? ActiveTabBrassColor : InactiveTabWoodColor;
+
+            Text label = tabButton.GetComponentInChildren<Text>(true);
+            if (label != null)
+                label.color = isActive ? ActiveTabTextColor : InactiveTabTextColor;
         }
 
         private Transform GetParentForCategory(IngredientCategory category)
@@ -274,38 +418,91 @@ namespace NightPlatform.UI
             layout.preferredHeight = 116f;
 
             var bg = go.GetComponent<Image>();
-            if (uiWhiteSprite != null) bg.sprite = uiWhiteSprite;
-            bg.color = Color.Lerp(new Color(0.24f, 0.18f, 0.14f, 1f), ing.layerColor, 0.22f);
+            if (ingredientTileSprite != null)
+            {
+                bg.sprite = ingredientTileSprite;
+                bg.type = Image.Type.Sliced;
+                bg.color = Color.Lerp(Color.white, ing.layerColor, 0.14f);
+            }
+            else
+            {
+                if (uiWhiteSprite != null) bg.sprite = uiWhiteSprite;
+                bg.color = Color.Lerp(new Color(0.24f, 0.18f, 0.14f, 1f), ing.layerColor, 0.22f);
+            }
 
-            // Color swatch bar on the left edge for quick visual scanning
-            var swatchGo = new GameObject("Swatch", typeof(RectTransform), typeof(Image));
-            swatchGo.transform.SetParent(go.transform, false);
-            var swatchRt = swatchGo.GetComponent<RectTransform>();
-            swatchRt.anchorMin = new Vector2(0f, 0f);
-            swatchRt.anchorMax = new Vector2(0f, 1f);
-            swatchRt.pivot = new Vector2(0f, 0.5f);
-            swatchRt.sizeDelta = new Vector2(12f, 0f);
-            swatchRt.anchoredPosition = Vector2.zero;
-            var swatchImg = swatchGo.GetComponent<Image>();
-            if (uiWhiteSprite != null) swatchImg.sprite = uiWhiteSprite;
-            swatchImg.color = ing.layerColor;
+            bool hasIcon = ing.icon != null;
+
+            if (hasIcon)
+            {
+                var iconGo = new GameObject("Icon", typeof(RectTransform), typeof(Image));
+                iconGo.transform.SetParent(go.transform, false);
+                var iconRt = iconGo.GetComponent<RectTransform>();
+                iconRt.anchorMin = new Vector2(0.14f, 0.36f);
+                iconRt.anchorMax = new Vector2(0.86f, 0.92f);
+                iconRt.offsetMin = Vector2.zero;
+                iconRt.offsetMax = Vector2.zero;
+
+                var iconImg = iconGo.GetComponent<Image>();
+                iconImg.sprite = ing.icon;
+                iconImg.preserveAspect = true;
+                iconImg.color = Color.white;
+                iconImg.raycastTarget = false;
+            }
+            else
+            {
+                // Rich color swatch badge when no custom icon sprite is assigned
+                var badgeFrameGo = new GameObject("SwatchBadge", typeof(RectTransform), typeof(Image));
+                badgeFrameGo.transform.SetParent(go.transform, false);
+                var frameRt = badgeFrameGo.GetComponent<RectTransform>();
+                frameRt.anchorMin = new Vector2(0.5f, 0.66f);
+                frameRt.anchorMax = new Vector2(0.5f, 0.66f);
+                frameRt.pivot = new Vector2(0.5f, 0.5f);
+                frameRt.sizeDelta = new Vector2(54f, 40f);
+                frameRt.anchoredPosition = Vector2.zero;
+
+                var frameImg = badgeFrameGo.GetComponent<Image>();
+                if (uiWhiteSprite != null) frameImg.sprite = uiWhiteSprite;
+                frameImg.color = new Color(0.76f, 0.58f, 0.28f, 0.92f);
+                frameImg.raycastTarget = false;
+
+                var swatchFillGo = new GameObject("SwatchFill", typeof(RectTransform), typeof(Image));
+                swatchFillGo.transform.SetParent(badgeFrameGo.transform, false);
+                var fillRt = swatchFillGo.GetComponent<RectTransform>();
+                fillRt.anchorMin = Vector2.zero;
+                fillRt.anchorMax = Vector2.one;
+                fillRt.offsetMin = new Vector2(3f, 3f);
+                fillRt.offsetMax = new Vector2(-3f, -3f);
+
+                var swatchImg = swatchFillGo.GetComponent<Image>();
+                if (uiWhiteSprite != null) swatchImg.sprite = uiWhiteSprite;
+                swatchImg.color = ing.layerColor;
+                swatchImg.raycastTarget = false;
+            }
 
             var labelGo = new GameObject("Label", typeof(RectTransform), typeof(Text));
             labelGo.transform.SetParent(go.transform, false);
             var labelRt = labelGo.GetComponent<RectTransform>();
-            labelRt.anchorMin = Vector2.zero;
-            labelRt.anchorMax = Vector2.one;
-            labelRt.offsetMin = new Vector2(18f, 8f);
-            labelRt.offsetMax = new Vector2(-10f, -8f);
+            labelRt.anchorMin = new Vector2(0f, 0f);
+            labelRt.anchorMax = new Vector2(1f, 0.38f);
+            labelRt.offsetMin = new Vector2(8f, 5f);
+            labelRt.offsetMax = new Vector2(-8f, -2f);
 
             var text = labelGo.GetComponent<Text>();
             text.font = _cachedFont != null ? _cachedFont : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            text.fontSize = 22;
+            text.fontSize = 19;
+            text.resizeTextForBestFit = true;
+            text.resizeTextMinSize = 13;
+            text.resizeTextMaxSize = 21;
             text.alignment = TextAnchor.MiddleCenter;
             text.color = new Color(0.97f, 0.93f, 0.86f, 1f);
             text.horizontalOverflow = HorizontalWrapMode.Wrap;
             text.verticalOverflow = VerticalWrapMode.Truncate;
+            text.raycastTarget = false;
             text.text = ing.displayName;
+
+            var shadow = labelGo.AddComponent<Shadow>();
+            shadow.effectColor = new Color(0.08f, 0.05f, 0.03f, 0.80f);
+            shadow.effectDistance = new Vector2(0f, -1f);
 
             var btn = go.GetComponent<Button>();
             var colors = btn.colors;

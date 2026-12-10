@@ -16,6 +16,11 @@ namespace NightPlatform.UI
         [SerializeField] private Button closeButton;
         [SerializeField] private Sprite uiWhiteSprite;
 
+        [Header("Parchment & Brass Styling (Optional)")]
+        [SerializeField] private Sprite rowCardSprite;
+        [SerializeField] private Sprite actionButtonSprite;
+        [SerializeField] private Color rowTextColor = new Color(0.20f, 0.14f, 0.09f, 1f);
+
         private Font _cachedFont;
 
         public bool IsOpen => overlayRoot != null && overlayRoot.activeSelf;
@@ -26,7 +31,14 @@ namespace NightPlatform.UI
         {
             _cachedFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             if (closeButton != null)
+            {
                 closeButton.onClick.AddListener(() => OnCloseClicked?.Invoke());
+                if (actionButtonSprite != null && closeButton.image != null)
+                {
+                    closeButton.image.sprite = actionButtonSprite;
+                    closeButton.image.type = Image.Type.Sliced;
+                }
+            }
         }
 
         public void Open(IReadOnlyList<RecipeSO> allRecipes, RecipeBookService recipeBook)
@@ -76,11 +88,24 @@ namespace NightPlatform.UI
             le.minHeight = 104f;
             le.preferredHeight = 110f;
 
+            bool useParchmentCard = rowCardSprite != null;
+
             var bg = row.GetComponent<Image>();
-            if (uiWhiteSprite != null) bg.sprite = uiWhiteSprite;
-            bg.color = discovered
-                ? new Color(0.20f, 0.16f, 0.13f, 0.96f)
-                : new Color(0.13f, 0.14f, 0.18f, 0.85f);
+            if (useParchmentCard)
+            {
+                bg.sprite = rowCardSprite;
+                bg.type = Image.Type.Sliced;
+                bg.color = discovered
+                    ? Color.white
+                    : new Color(0.84f, 0.80f, 0.74f, 0.94f);
+            }
+            else
+            {
+                if (uiWhiteSprite != null) bg.sprite = uiWhiteSprite;
+                bg.color = discovered
+                    ? new Color(0.20f, 0.16f, 0.13f, 0.96f)
+                    : new Color(0.13f, 0.14f, 0.18f, 0.85f);
+            }
 
             var vlg = row.GetComponent<VerticalLayoutGroup>();
             vlg.padding = new RectOffset(20, 20, 12, 12);
@@ -98,9 +123,18 @@ namespace NightPlatform.UI
             title.font = font;
             title.fontSize = 24;
             title.fontStyle = FontStyle.Bold;
-            title.color = discovered
-                ? new Color(0.96f, 0.84f, 0.56f, 1f)
-                : new Color(0.62f, 0.64f, 0.70f, 1f);
+            if (useParchmentCard)
+            {
+                title.color = discovered
+                    ? rowTextColor
+                    : Color.Lerp(rowTextColor, new Color(0.46f, 0.40f, 0.34f, 1f), 0.55f);
+            }
+            else
+            {
+                title.color = discovered
+                    ? new Color(0.96f, 0.84f, 0.56f, 1f)
+                    : new Color(0.62f, 0.64f, 0.70f, 1f);
+            }
             title.text = discovered
                 ? $"{recipe.displayName} — ₽ {recipe.basePrice}"
                 : $"??? ({recipe.displayName}) — ещё не открыт";
@@ -110,7 +144,9 @@ namespace NightPlatform.UI
             var body = bodyGo.GetComponent<Text>();
             body.font = font;
             body.fontSize = 20;
-            body.color = new Color(0.84f, 0.79f, 0.72f, 1f);
+            body.color = useParchmentCard
+                ? Color.Lerp(rowTextColor, new Color(0.40f, 0.31f, 0.23f, 1f), 0.40f)
+                : new Color(0.84f, 0.79f, 0.72f, 1f);
 
             if (discovered)
             {
