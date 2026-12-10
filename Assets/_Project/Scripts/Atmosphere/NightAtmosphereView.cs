@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using NightPlatform.Core;
 using NightPlatform.Data;
 using NightPlatform.Economy;
 using UnityEngine;
@@ -25,13 +26,31 @@ namespace NightPlatform.Atmosphere
         [Header("Background Visuals")]
         [SerializeField] private Image windowBackgroundImage;
         [SerializeField] private Image counterBackgroundImage;
+        [SerializeField] private AnimatedStationWindowView animatedWindow;
 
         [Header("Visible Decor Slots")]
         [SerializeField] private GameObject fairyLightsVisual;
         [SerializeField] private GameObject plantsVisual;
         [SerializeField] private GameObject neonSignVisual;
         [SerializeField] private GameObject curtainsVisual;
+        [SerializeField] private GameObject curtainsRightVisual;
         [SerializeField] private GameObject vinylPlayerVisual;
+        [SerializeField] private RectTransform vinylDiscTransform;
+
+        [Header("Equipment & Extended Cafe Decor")]
+        [SerializeField] private GameObject grinderMk2Visual;
+        [SerializeField] private GameObject steamerMk2Visual;
+        [SerializeField] private GameObject pastryCaseVisual;
+        [SerializeField] private GameObject barStoolsVisual;
+        [SerializeField] private GameObject cafeTablesVisual;
+        [SerializeField] private GameObject bookshelfVisual;
+        [SerializeField] private GameObject heaterLampVisual;
+        [SerializeField] private GameObject chalkboardMenuVisual;
+
+        [Header("Animated Prop Glows")]
+        [SerializeField] private Graphic neonSignGraphic;
+        [SerializeField] private Graphic fairyLightsGraphic;
+        [SerializeField] private Graphic heaterGlowGraphic;
 
         [Header("Interactive Station Cat (Story Reward)")]
         [SerializeField] private GameObject stationCatRoot;
@@ -45,9 +64,18 @@ namespace NightPlatform.Atmosphere
         [SerializeField] private float trainEndX = 11f;
         [SerializeField] private float trainY = 2.2f;
 
+        [Header("Prop Animation Tuning")]
+        [SerializeField] private float vinylSpinDegreesPerSecond = 48f;
+
         private Coroutine _trainSweepRoutine;
         private Coroutine _catBubbleRoutine;
         private float _lampBaseIntensity = 1.15f;
+        private float _fairyLightBaseIntensity = 0.85f;
+
+        private Color _neonBaseColor = Color.white;
+        private Color _fairyGraphicBaseColor = Color.white;
+        private Color _heaterGlowBaseColor = Color.white;
+        private bool _glowBaseColorsCaptured;
 
         private static readonly Color DeepNightGlobal = new Color(0.24f, 0.30f, 0.52f, 1f);
         private static readonly Color PreDawnGlobal = new Color(0.58f, 0.56f, 0.72f, 1f);
@@ -58,6 +86,10 @@ namespace NightPlatform.Atmosphere
         {
             if (counterWarmLamp != null)
                 _lampBaseIntensity = counterWarmLamp.intensity;
+            if (fairyLightsLight != null)
+                _fairyLightBaseIntensity = fairyLightsLight.intensity;
+
+            CaptureGlowBaseColors();
 
             if (petCatButton != null)
                 petCatButton.onClick.AddListener(PetCat);
@@ -71,11 +103,52 @@ namespace NightPlatform.Atmosphere
 
         private void Update()
         {
+            float now = Time.time;
+
             // Subtle cozy warm lamp flicker
             if (counterWarmLamp != null)
             {
-                float wave = Mathf.Sin(Time.time * 2.1f) * 0.03f + Mathf.Sin(Time.time * 5.3f) * 0.015f;
+                float wave = Mathf.Sin(now * 2.1f) * 0.03f + Mathf.Sin(now * 5.3f) * 0.015f;
                 counterWarmLamp.intensity = Mathf.Max(0.4f, _lampBaseIntensity + wave);
+            }
+
+            // Gentle twinkling on 2D fairy lights if active
+            if (fairyLightsLight != null && fairyLightsLight.enabled)
+            {
+                float twinkle = Mathf.Sin(now * 2.7f) * 0.045f + Mathf.Sin(now * 4.4f + 0.9f) * 0.025f;
+                fairyLightsLight.intensity = Mathf.Max(0.25f, _fairyLightBaseIntensity + twinkle);
+            }
+
+            // Continuous cozy vinyl record spin when turntable is active
+            if (vinylDiscTransform != null)
+            {
+                bool vinylActive = vinylPlayerVisual != null
+                    ? vinylPlayerVisual.activeInHierarchy
+                    : vinylDiscTransform.gameObject.activeInHierarchy;
+                if (vinylActive)
+                    vinylDiscTransform.Rotate(0f, 0f, -vinylSpinDegreesPerSecond * Time.deltaTime);
+            }
+
+            // Subtle warm breathing & glow pulses on active illuminated cafe props
+            if (_glowBaseColorsCaptured)
+            {
+                if (neonSignGraphic != null && neonSignGraphic.gameObject.activeInHierarchy)
+                {
+                    float pulse = 0.91f + 0.07f * Mathf.Sin(now * 1.9f) + 0.02f * Mathf.Sin(now * 13.7f);
+                    ApplyGlowPulse(neonSignGraphic, _neonBaseColor, pulse);
+                }
+
+                if (fairyLightsGraphic != null && fairyLightsGraphic.gameObject.activeInHierarchy)
+                {
+                    float shimmer = 0.86f + 0.10f * Mathf.Sin(now * 2.4f + 0.5f) + 0.04f * Mathf.Sin(now * 5.1f);
+                    ApplyGlowPulse(fairyLightsGraphic, _fairyGraphicBaseColor, shimmer);
+                }
+
+                if (heaterGlowGraphic != null && heaterGlowGraphic.gameObject.activeInHierarchy)
+                {
+                    float warmth = 0.80f + 0.16f * (0.5f + 0.5f * Mathf.Sin(now * 1.35f)) + 0.04f * Mathf.Sin(now * 3.8f);
+                    ApplyGlowPulse(heaterGlowGraphic, _heaterGlowBaseColor, warmth);
+                }
             }
         }
 
@@ -105,45 +178,77 @@ namespace NightPlatform.Atmosphere
                         break;
                 }
             }
+
+            if (animatedWindow != null)
+                animatedWindow.SetWeather(weather);
         }
 
         public void SetNightProgress(float normalizedProgress)
         {
+            float clamped = Mathf.Clamp01(normalizedProgress);
+            if (animatedWindow != null)
+                animatedWindow.SetNightProgress(clamped);
+
             if (globalNightLight == null) return;
             // Stay deep night until 75% (around 03:15), then soften subtly toward dawn at 05:00
-            float dawnT = Mathf.InverseLerp(0.75f, 1.0f, Mathf.Clamp01(normalizedProgress));
+            float dawnT = Mathf.InverseLerp(0.75f, 1.0f, clamped);
             globalNightLight.color = Color.Lerp(DeepNightGlobal, PreDawnGlobal, dawnT);
             globalNightLight.intensity = Mathf.Lerp(0.38f, 0.65f, dawnT);
         }
 
         public void TriggerTrainPass(int trainIndex)
         {
+            if (animatedWindow != null)
+                animatedWindow.TriggerTrainPass(trainIndex);
+
             if (trainHeadlight == null) return;
             if (_trainSweepRoutine != null)
                 StopCoroutine(_trainSweepRoutine);
             _trainSweepRoutine = StartCoroutine(TrainSweepCoroutine());
         }
 
+        public void NotifyGuestApproaching()
+        {
+            if (animatedWindow != null)
+                animatedWindow.NotifyGuestApproaching();
+        }
+
         public void RefreshDecor(ShopService shopService)
         {
-            if (shopService == null) return;
+            SyncDecorUpgrades(shopService, null);
+        }
 
-            bool hasFairy = shopService.IsUpgradeOwned("decor_fairy_lights");
-            if (fairyLightsVisual != null) fairyLightsVisual.SetActive(hasFairy);
+        public void SyncDecorUpgrades(ShopService shopService, SaveData saveData = null)
+        {
+            if (shopService == null && saveData == null) return;
+
+            bool hasFairy = IsUpgradeOwned(shopService, saveData, "decor_fairy_lights");
+            SetActiveSafe(fairyLightsVisual, hasFairy);
             if (fairyLightsLight != null) fairyLightsLight.enabled = hasFairy;
 
-            if (plantsVisual != null)
-                plantsVisual.SetActive(shopService.IsUpgradeOwned("decor_plants"));
-            if (neonSignVisual != null)
-                neonSignVisual.SetActive(shopService.IsUpgradeOwned("decor_neon_sign"));
-            if (curtainsVisual != null)
-                curtainsVisual.SetActive(shopService.IsUpgradeOwned("decor_curtains"));
-            if (vinylPlayerVisual != null)
-                vinylPlayerVisual.SetActive(shopService.IsUpgradeOwned("equip_vinyl_player"));
+            SetActiveSafe(plantsVisual, IsUpgradeOwned(shopService, saveData, "decor_plants"));
+            SetActiveSafe(neonSignVisual, IsUpgradeOwned(shopService, saveData, "decor_neon_sign"));
 
-            bool hasCat = shopService.HasStoryReward("reward_station_cat");
-            if (stationCatRoot != null)
-                stationCatRoot.SetActive(hasCat);
+            bool hasCurtains = IsUpgradeOwned(shopService, saveData, "decor_curtains");
+            SetActiveSafe(curtainsVisual, hasCurtains);
+            SetActiveSafe(curtainsRightVisual, hasCurtains);
+
+            SetActiveSafe(vinylPlayerVisual, IsUpgradeOwned(shopService, saveData, "equip_vinyl_player"));
+            SetActiveSafe(grinderMk2Visual, IsUpgradeOwned(shopService, saveData, "equip_grinder_mk2"));
+            SetActiveSafe(steamerMk2Visual, IsUpgradeOwned(shopService, saveData, "equip_steamer_mk2"));
+
+            bool hasPastryCase = IsUpgradeOwned(shopService, saveData, "equip_pastry_case")
+                || (shopService != null && shopService.IsPastryUnlocked);
+            SetActiveSafe(pastryCaseVisual, hasPastryCase);
+
+            SetActiveSafe(barStoolsVisual, IsUpgradeOwned(shopService, saveData, "decor_bar_stools"));
+            SetActiveSafe(cafeTablesVisual, IsUpgradeOwned(shopService, saveData, "decor_cafe_tables"));
+            SetActiveSafe(bookshelfVisual, IsUpgradeOwned(shopService, saveData, "decor_bookshelf"));
+            SetActiveSafe(heaterLampVisual, IsUpgradeOwned(shopService, saveData, "decor_heater_lamp"));
+            SetActiveSafe(chalkboardMenuVisual, IsUpgradeOwned(shopService, saveData, "decor_chalkboard_menu"));
+
+            bool hasCat = HasStoryReward(shopService, saveData, "reward_station_cat");
+            SetActiveSafe(stationCatRoot, hasCat);
         }
 
         public void PetCat()
@@ -156,6 +261,47 @@ namespace NightPlatform.Atmosphere
                     StopCoroutine(_catBubbleRoutine);
                 _catBubbleRoutine = StartCoroutine(ShowCatPurrBubble());
             }
+        }
+
+        private void CaptureGlowBaseColors()
+        {
+            if (neonSignGraphic != null) _neonBaseColor = neonSignGraphic.color;
+            if (fairyLightsGraphic != null) _fairyGraphicBaseColor = fairyLightsGraphic.color;
+            if (heaterGlowGraphic != null) _heaterGlowBaseColor = heaterGlowGraphic.color;
+            _glowBaseColorsCaptured = true;
+        }
+
+        private static void ApplyGlowPulse(Graphic graphic, Color baseColor, float factor)
+        {
+            Color c = baseColor;
+            c.a = Mathf.Clamp01(baseColor.a * factor);
+            graphic.color = c;
+        }
+
+        private static void SetActiveSafe(GameObject go, bool active)
+        {
+            if (go != null && go.activeSelf != active)
+                go.SetActive(active);
+        }
+
+        private static bool IsUpgradeOwned(ShopService shopService, SaveData saveData, string upgradeId)
+        {
+            if (shopService != null)
+                return shopService.IsUpgradeOwned(upgradeId);
+
+            return saveData != null
+                && saveData.unlockedUpgradeIds != null
+                && saveData.unlockedUpgradeIds.Contains(upgradeId);
+        }
+
+        private static bool HasStoryReward(ShopService shopService, SaveData saveData, string rewardId)
+        {
+            if (shopService != null)
+                return shopService.HasStoryReward(rewardId);
+
+            return saveData != null
+                && saveData.storyRewardIds != null
+                && saveData.storyRewardIds.Contains(rewardId);
         }
 
         private IEnumerator TrainSweepCoroutine()
