@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
 using UnityEngine;
 using UnityEngine.UI;
@@ -35,10 +36,26 @@ namespace NightPlatform.UI
         [Header("Cozy Animations (Optional)")]
         [SerializeField] private ModalTransitionAnimator modalAnimator;
 
+        [Header("Open Barista Journal Ledger (Optional)")]
+        [SerializeField] private Text starsBadgeText;
+        [SerializeField] private Text guestsValueText;
+        [SerializeField] private Text revenueValueText;
+        [SerializeField] private Text tipsValueText;
+        [SerializeField] private Text discoveryValueText;
+        [SerializeField] private Text totalValueText;
+
         private const float CoinRollDurationSeconds = 0.75f;
 
         private readonly StringBuilder _statsBuilder = new StringBuilder(256);
         private Coroutine _coinRollCoroutine;
+
+        private bool HasJournalLedgerFields =>
+            starsBadgeText != null ||
+            guestsValueText != null ||
+            revenueValueText != null ||
+            tipsValueText != null ||
+            discoveryValueText != null ||
+            totalValueText != null;
 
         public bool IsOpen => overlayRoot != null && overlayRoot.activeSelf;
 
@@ -79,18 +96,19 @@ namespace NightPlatform.UI
                     titleText.text = $"Рассвет · Итоги ночи {data.nightNumber}/12";
             }
 
-            if (statsText != null)
+            StopCoinRoll();
+            bool hasStatTargets = statsText != null || HasJournalLedgerFields;
+            if (hasStatTargets)
             {
-                StopCoinRoll();
                 bool hasCoinsToRoll = data.revenueCoins > 0 || data.tipsCoins > 0 || data.discoveryBonusCoins > 0;
                 if (hasCoinsToRoll && isActiveAndEnabled && overlayRoot != null && overlayRoot.activeInHierarchy)
                 {
-                    statsText.text = FormatStatsText(data, 0, 0, 0);
+                    ApplyStatsDisplay(data, 0, 0, 0);
                     _coinRollCoroutine = StartCoroutine(AnimateCoinCounters(data));
                 }
                 else
                 {
-                    statsText.text = FormatStatsText(data, data.revenueCoins, data.tipsCoins, data.discoveryBonusCoins);
+                    ApplyStatsDisplay(data, data.revenueCoins, data.tipsCoins, data.discoveryBonusCoins);
                 }
             }
 
@@ -177,7 +195,7 @@ namespace NightPlatform.UI
             while (elapsed < CoinRollDurationSeconds)
             {
                 yield return null;
-                if (statsText == null)
+                if (statsText == null && !HasJournalLedgerFields)
                 {
                     _coinRollCoroutine = null;
                     yield break;
@@ -197,14 +215,53 @@ namespace NightPlatform.UI
                     lastRevenue = currentRevenue;
                     lastTips = currentTips;
                     lastBonus = currentBonus;
-                    statsText.text = FormatStatsText(data, currentRevenue, currentTips, currentBonus);
+                    ApplyStatsDisplay(data, currentRevenue, currentTips, currentBonus);
                 }
             }
 
-            if (statsText != null)
-                statsText.text = FormatStatsText(data, data.revenueCoins, data.tipsCoins, data.discoveryBonusCoins);
+            if (statsText != null || HasJournalLedgerFields)
+                ApplyStatsDisplay(data, data.revenueCoins, data.tipsCoins, data.discoveryBonusCoins);
 
             _coinRollCoroutine = null;
+        }
+
+        private void ApplyStatsDisplay(DawnSummaryData data, int revenueCoins, int tipsCoins, int discoveryBonusCoins)
+        {
+            int total = revenueCoins + tipsCoins + discoveryBonusCoins;
+
+            if (starsBadgeText != null)
+                starsBadgeText.text = FormatStarsBadge(data.reputationStars);
+
+            if (guestsValueText != null)
+            {
+                guestsValueText.text = data.guestsMissed > 0
+                    ? $"{data.guestsServed}  (ушли: {data.guestsMissed})"
+                    : data.guestsServed.ToString(CultureInfo.InvariantCulture);
+            }
+
+            if (revenueValueText != null)
+                revenueValueText.text = $"₽ {revenueCoins}";
+
+            if (tipsValueText != null)
+                tipsValueText.text = $"₽ {tipsCoins}";
+
+            if (discoveryValueText != null)
+                discoveryValueText.text = $"₽ {discoveryBonusCoins}";
+
+            if (totalValueText != null)
+                totalValueText.text = $"₽ {total}";
+
+            if (statsText != null)
+                statsText.text = FormatStatsText(data, revenueCoins, tipsCoins, discoveryBonusCoins);
+        }
+
+        private static string FormatStarsBadge(float reputationStars)
+        {
+            float clamped = Mathf.Clamp(reputationStars, 0f, 5f);
+            int filled = Mathf.Clamp(Mathf.RoundToInt(clamped), 0, 5);
+            string stars = new string('★', filled) + new string('☆', 5 - filled);
+            string score = clamped.ToString("0.0", CultureInfo.InvariantCulture).Replace('.', ',');
+            return $"{stars}  {score}";
         }
 
         private string FormatStatsText(DawnSummaryData data, int revenueCoins, int tipsCoins, int discoveryBonusCoins)

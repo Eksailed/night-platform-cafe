@@ -168,6 +168,12 @@ namespace NightPlatform.UI
                 };
             }
 
+            if (cupSteamImage != null)
+            {
+                cupSteamImage.color = Color.clear;
+                cupSteamImage.enabled = false;
+            }
+
             if (HasCategoryTabs)
                 ApplyCategoryTabVisuals();
         }
@@ -201,6 +207,12 @@ namespace NightPlatform.UI
                 category = IngredientCategory.Base;
 
             _activeTab = category;
+            if (cupSteamImage != null)
+            {
+                cupSteamImage.color = Color.clear;
+                cupSteamImage.enabled = false;
+            }
+
             if (HasCategoryTabs)
                 ApplyCategoryTabVisuals();
         }
@@ -348,12 +360,13 @@ namespace NightPlatform.UI
             }
 
             bool showSteam = cup.Base != null && !cup.HasIce;
+            if (cupSteamImage != null)
+            {
+                cupSteamImage.color = Color.clear;
+                cupSteamImage.enabled = false;
+            }
             if (cupSteamVisual != null)
                 cupSteamVisual.SetActive(showSteam);
-            if (cupSteamImage != null && showSteam)
-                cupSteamImage.color = cup.IsPerfectBrew
-                    ? new Color(1f, 0.88f, 0.45f, 0.85f)
-                    : new Color(0.95f, 0.94f, 0.92f, 0.55f);
             if (steamAnimator != null)
                 steamAnimator.SetCupState(cup.Base != null, cup.HasIce, cup.IsPerfectBrew);
 
