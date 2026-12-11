@@ -53,6 +53,7 @@ namespace NightPlatform.UI
         [SerializeField] private GameObject cupSteamVisual;
         [SerializeField] private Image cupSteamImage;
         [SerializeField] private CupSteamAnimator steamAnimator;
+        [SerializeField] private CupCraftAnimator craftAnimator;
         [SerializeField] private GameObject cupPastryVisual;
         [SerializeField] private Text cupContentsSummaryText;
         [SerializeField] private Text cupFlavorPreviewText;
@@ -90,6 +91,11 @@ namespace NightPlatform.UI
         private bool _serveReadyTarget;
         private float _serveHighlightT;
         private bool _serveHighlightInitialized;
+        private IngredientSO _prevBase;
+        private IngredientSO _prevLiquid;
+        private int _prevAddInCount;
+        private IngredientSO _prevLastAddIn;
+        private bool _prevHasIce;
 
         private bool HasCategoryTabs =>
             tabBasesButton != null ||
@@ -108,15 +114,32 @@ namespace NightPlatform.UI
         private void Awake()
         {
             _cachedFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            ResolveCraftAnimator();
 
             if (iceToggleButton != null)
                 iceToggleButton.onClick.AddListener(() => OnIceToggled?.Invoke());
             if (hotWaterKettleButton != null)
-                hotWaterKettleButton.onClick.AddListener(() => OnHotWaterClicked?.Invoke());
+            {
+                hotWaterKettleButton.onClick.AddListener(() =>
+                {
+                    ResolveCraftAnimator();
+                    if (craftAnimator != null)
+                        craftAnimator.PlayKettleTilt();
+                    OnHotWaterClicked?.Invoke();
+                });
+            }
             if (dumpButton != null)
                 dumpButton.onClick.AddListener(() => OnDumpClicked?.Invoke());
             if (serveButton != null)
-                serveButton.onClick.AddListener(() => OnServeClicked?.Invoke());
+            {
+                serveButton.onClick.AddListener(() =>
+                {
+                    ResolveCraftAnimator();
+                    if (craftAnimator != null)
+                        craftAnimator.PlayServeGlide();
+                    OnServeClicked?.Invoke();
+                });
+            }
 
             if (tabBasesButton != null)
                 tabBasesButton.onClick.AddListener(() => SelectCategoryTab(IngredientCategory.Base));
@@ -129,8 +152,20 @@ namespace NightPlatform.UI
 
             if (brewHoldTrigger != null)
             {
-                brewHoldTrigger.OnHoldBegan += () => OnBrewHoldStarted?.Invoke();
-                brewHoldTrigger.OnHoldEnded += () => OnBrewHoldReleased?.Invoke();
+                brewHoldTrigger.OnHoldBegan += () =>
+                {
+                    ResolveCraftAnimator();
+                    if (craftAnimator != null && _prevBase != null)
+                        craftAnimator.SetBrewingActive(true);
+                    OnBrewHoldStarted?.Invoke();
+                };
+                brewHoldTrigger.OnHoldEnded += () =>
+                {
+                    ResolveCraftAnimator();
+                    if (craftAnimator != null)
+                        craftAnimator.SetBrewingActive(false);
+                    OnBrewHoldReleased?.Invoke();
+                };
             }
 
             if (HasCategoryTabs)
@@ -231,6 +266,8 @@ namespace NightPlatform.UI
         {
             if (cup == null) return;
 
+            ResolveCraftAnimator();
+
             var layers = new List<Color>();
             var rawColors = cup.GetLayerColors();
             if (rawColors != null)
@@ -243,11 +280,46 @@ namespace NightPlatform.UI
             SetLayerVisual(cupLiquidLayer, cup.Liquid != null, cup.Liquid != null ? cup.Liquid.layerColor : Color.clear);
 
             Color addInColor = Color.clear;
-            if (cup.AddIns != null && cup.AddIns.Count > 0 && cup.AddIns[cup.AddIns.Count - 1] != null)
-                addInColor = cup.AddIns[cup.AddIns.Count - 1].layerColor;
+            int addInCount = cup.AddIns != null ? cup.AddIns.Count : 0;
+            IngredientSO lastAddIn = addInCount > 0 ? cup.AddIns[addInCount - 1] : null;
+            if (lastAddIn != null)
+                addInColor = lastAddIn.layerColor;
             else if (layers.Count >= 3)
                 addInColor = layers[2];
-            SetLayerVisual(cupAddInLayer, cup.AddIns != null && cup.AddIns.Count > 0, addInColor);
+            SetLayerVisual(cupAddInLayer, addInCount > 0, addInColor);
+
+            if (craftAnimator != null)
+            {
+                if (cup.Base == null)
+                    craftAnimator.ResetLayer(CupCraftAnimator.CupLayerSlot.Base);
+                else if (cup.Base != _prevBase)
+                    craftAnimator.PlayLayerPour(CupCraftAnimator.CupLayerSlot.Base);
+
+                if (cup.Liquid == null)
+                    craftAnimator.ResetLayer(CupCraftAnimator.CupLayerSlot.Liquid);
+                else if (cup.Liquid != _prevLiquid)
+                    craftAnimator.PlayLayerPour(CupCraftAnimator.CupLayerSlot.Liquid);
+
+                if (addInCount == 0)
+                {
+                    craftAnimator.ResetLayer(CupCraftAnimator.CupLayerSlot.AddIn);
+                }
+                else if (addInCount > _prevAddInCount || (lastAddIn != null && lastAddIn != _prevLastAddIn))
+                {
+                    craftAnimator.PlayLayerPour(CupCraftAnimator.CupLayerSlot.AddIn);
+                    Color sparkColor = lastAddIn != null ? lastAddIn.layerColor : addInColor;
+                    craftAnimator.SpawnIngredientParticles(sparkColor, isIce: false);
+                }
+
+                if (cup.HasIce && !_prevHasIce)
+                    craftAnimator.SpawnIngredientParticles(new Color(0.72f, 0.90f, 1f, 0.92f), isIce: true);
+            }
+
+            _prevBase = cup.Base;
+            _prevLiquid = cup.Liquid;
+            _prevAddInCount = addInCount;
+            _prevLastAddIn = lastAddIn;
+            _prevHasIce = cup.HasIce;
 
             if (cupIceBadge != null)
                 cupIceBadge.SetActive(cup.HasIce);
@@ -369,6 +441,10 @@ namespace NightPlatform.UI
 
             if (brewHoldTrigger != null)
                 brewHoldTrigger.interactable = _stationInteractable && hasBase;
+
+            ResolveCraftAnimator();
+            if (craftAnimator != null)
+                craftAnimator.SetBrewingActive(_stationInteractable && hasBase && brewModel.IsHolding);
         }
 
         public void SetInteractable(bool interactable)
@@ -398,6 +474,22 @@ namespace NightPlatform.UI
                     }
                 }
                 if (dumpButton != null) dumpButton.interactable = false;
+                if (craftAnimator != null) craftAnimator.SetBrewingActive(false);
+            }
+        }
+
+        private void ResolveCraftAnimator()
+        {
+            if (craftAnimator == null)
+                craftAnimator = GetComponent<CupCraftAnimator>();
+
+            if (craftAnimator != null)
+            {
+                craftAnimator.BindFallbackReferences(
+                    cupBaseLayer,
+                    cupLiquidLayer,
+                    cupAddInLayer,
+                    hotWaterKettleButton != null ? hotWaterKettleButton.transform as RectTransform : null);
             }
         }
 
@@ -468,7 +560,7 @@ namespace NightPlatform.UI
             if (usePhysicalJarTiles)
                 return CreatePhysicalJarButton(parent, ing);
 
-            var go = new GameObject($"Btn_{ing.id}", typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
+            var go = new GameObject($"Btn_{ing.id}", typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement), typeof(TactileFeelAnimator));
             go.transform.SetParent(parent, false);
 
             var layout = go.GetComponent<LayoutElement>();
@@ -579,7 +671,7 @@ namespace NightPlatform.UI
 
         private Button CreatePhysicalJarButton(Transform parent, IngredientSO ing)
         {
-            var go = new GameObject($"Btn_{ing.id}", typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
+            var go = new GameObject($"Btn_{ing.id}", typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement), typeof(TactileFeelAnimator));
             go.transform.SetParent(parent, false);
 
             var layout = go.GetComponent<LayoutElement>();
