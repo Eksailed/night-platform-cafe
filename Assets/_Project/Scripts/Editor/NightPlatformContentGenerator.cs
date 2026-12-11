@@ -1628,24 +1628,27 @@ namespace NightPlatform.Editor
             StretchFull(counterBg.rectTransform);
             counterBg.gameObject.SetActive(false);
 
-            // Layer 3: Real Illustrated 2D Café Decor & Equipment Props (ZERO placeholder colored boxes!)
+            // Layer 3: Real Illustrated 2D Café Decor & Equipment Props (V3 Elevated 3/4 Grounded Anchors — ZERO floating!)
             var decorRoot = new GameObject("DecorSlots", typeof(RectTransform));
             decorRoot.transform.SetParent(backdropRoot.transform, false);
             StretchFull(decorRoot.GetComponent<RectTransform>());
 
-            var curtainsLeftImg = CreateDecorPropVisual(decorRoot.transform, "CurtainsLeftVisual", GetProp("prop_curtains_left"), new Vector2(0.00f, 0.43f), new Vector2(0.11f, 0.90f));
-            var curtainsRightImg = CreateDecorPropVisual(decorRoot.transform, "CurtainsRightVisual", GetProp("prop_curtains_right"), new Vector2(0.89f, 0.43f), new Vector2(1.00f, 0.90f));
-            var fairyImg = CreateDecorPropVisual(decorRoot.transform, "FairyLightsVisual", GetProp("prop_fairy_lights"), new Vector2(0.04f, 0.79f), new Vector2(0.96f, 0.91f), preserveAspect: false);
-            var chalkboardImg = CreateDecorPropVisual(decorRoot.transform, "ChalkboardMenuVisual", GetProp("prop_chalkboard_menu"), new Vector2(0.28f, 0.56f), new Vector2(0.39f, 0.78f));
-            var bookshelfImg = CreateDecorPropVisual(decorRoot.transform, "BookshelfVisual", GetProp("prop_bookshelf"), new Vector2(0.61f, 0.56f), new Vector2(0.72f, 0.78f));
-            var neonImg = CreateDecorPropVisual(decorRoot.transform, "NeonSignVisual", GetProp("prop_neon_sign"), new Vector2(0.75f, 0.73f), new Vector2(0.92f, 0.85f));
-            var plantsImg = CreateDecorPropVisual(decorRoot.transform, "PlantsVisual", GetProp("prop_plants"), new Vector2(0.05f, 0.43f), new Vector2(0.20f, 0.60f));
-            var heaterImg = CreateDecorPropVisual(decorRoot.transform, "HeaterLampVisual", GetProp("prop_heater_lamp"), new Vector2(0.89f, 0.42f), new Vector2(0.99f, 0.68f));
-            var cafeTablesImg = CreateDecorPropVisual(decorRoot.transform, "CafeTablesVisual", GetProp("prop_cafe_tables"), new Vector2(0.57f, 0.40f), new Vector2(0.83f, 0.57f));
-            var barStoolsImg = CreateDecorPropVisual(decorRoot.transform, "BarStoolsVisual", GetProp("prop_bar_stools"), new Vector2(0.21f, 0.38f), new Vector2(0.49f, 0.52f));
+            // Window & Wall-Mounted Props (raised mahogany arches & pillars)
+            var curtainsLeftImg = CreateDecorPropVisual(decorRoot.transform, "CurtainsLeftVisual", GetProp("prop_curtains_left"), new Vector2(0.00f, 0.535f), new Vector2(0.095f, 0.90f));
+            var curtainsRightImg = CreateDecorPropVisual(decorRoot.transform, "CurtainsRightVisual", GetProp("prop_curtains_right"), new Vector2(0.905f, 0.535f), new Vector2(1.00f, 0.90f));
+            var fairyImg = CreateDecorPropVisual(decorRoot.transform, "FairyLightsVisual", GetProp("prop_fairy_lights"), new Vector2(0.04f, 0.815f), new Vector2(0.96f, 0.905f), preserveAspect: false);
+            var chalkboardImg = CreateDecorPropVisual(decorRoot.transform, "ChalkboardMenuVisual", GetProp("prop_chalkboard_menu"), new Vector2(0.292f, 0.635f), new Vector2(0.378f, 0.825f));
+            var bookshelfImg = CreateDecorPropVisual(decorRoot.transform, "BookshelfVisual", GetProp("prop_bookshelf"), new Vector2(0.622f, 0.635f), new Vector2(0.708f, 0.825f));
+            var neonImg = CreateDecorPropVisual(decorRoot.transform, "NeonSignVisual", GetProp("prop_neon_sign"), new Vector2(0.76f, 0.76f), new Vector2(0.905f, 0.855f));
 
-            // Vinyl Turntable + Separate Continuously Spinning Vinyl Record Disc!
-            var vinylImg = CreateDecorPropVisual(decorRoot.transform, "VinylPlayerVisual", GetProp("prop_vinyl_player"), new Vector2(0.81f, 0.42f), new Vector2(0.95f, 0.57f));
+            // Floor-Grounded Hall Furniture (standing solidly on the 3D-perspective oak parquet floor & runner rug!)
+            var plantsImg = CreateDecorPropVisual(decorRoot.transform, "PlantsVisual", GetProp("prop_plants"), new Vector2(0.045f, 0.445f), new Vector2(0.165f, 0.595f));
+            var cafeTablesImg = CreateDecorPropVisual(decorRoot.transform, "CafeTablesVisual", GetProp("prop_cafe_tables"), new Vector2(0.51f, 0.42f), new Vector2(0.79f, 0.61f));
+            var barStoolsImg = CreateDecorPropVisual(decorRoot.transform, "BarStoolsVisual", GetProp("prop_bar_stools"), new Vector2(0.17f, 0.305f), new Vector2(0.45f, 0.465f));
+            var heaterImg = CreateDecorPropVisual(decorRoot.transform, "HeaterLampVisual", GetProp("prop_heater_lamp"), new Vector2(0.90f, 0.335f), new Vector2(0.99f, 0.565f));
+
+            // Credenza-Grounded Vinyl Turntable + Separate Continuously Spinning Vinyl Record Disc!
+            var vinylImg = CreateDecorPropVisual(decorRoot.transform, "VinylPlayerVisual", GetProp("prop_vinyl_player"), new Vector2(0.795f, 0.545f), new Vector2(0.905f, 0.655f));
             var vinylDiscImg = CreateImage(vinylImg.transform, "VinylSpinningDisc", Color.white, GetProp("prop_vinyl_disc"));
             vinylDiscImg.raycastTarget = false;
             vinylDiscImg.preserveAspect = true;
@@ -1654,10 +1657,10 @@ namespace NightPlatform.Editor
             vinylDiscImg.rectTransform.offsetMin = Vector2.zero;
             vinylDiscImg.rectTransform.offsetMax = Vector2.zero;
 
-            // Countertop Equipment Upgrade Props (Grinder Mk2, Steamer Mk2, Glass Pastry Cloche!)
-            var grinderImg = CreateDecorPropVisual(decorRoot.transform, "GrinderMk2Visual", GetProp("prop_grinder_mk2"), new Vector2(0.12f, 0.27f), new Vector2(0.22f, 0.47f));
-            var steamerImg = CreateDecorPropVisual(decorRoot.transform, "SteamerMk2Visual", GetProp("prop_steamer_mk2"), new Vector2(0.00f, 0.08f), new Vector2(0.09f, 0.30f));
-            var pastryCaseImg = CreateDecorPropVisual(decorRoot.transform, "PastryCaseVisual", GetProp("prop_pastry_case"), new Vector2(0.55f, 0.35f), new Vector2(0.68f, 0.52f));
+            // Countertop-Grounded Equipment Upgrade Props (sitting solidly ON the oak barista workbench!)
+            var grinderImg = CreateDecorPropVisual(decorRoot.transform, "GrinderMk2Visual", GetProp("prop_grinder_mk2"), new Vector2(0.155f, 0.24f), new Vector2(0.235f, 0.39f));
+            var steamerImg = CreateDecorPropVisual(decorRoot.transform, "SteamerMk2Visual", GetProp("prop_steamer_mk2"), new Vector2(0.005f, 0.075f), new Vector2(0.085f, 0.265f));
+            var pastryCaseImg = CreateDecorPropVisual(decorRoot.transform, "PastryCaseVisual", GetProp("prop_pastry_case"), new Vector2(0.535f, 0.295f), new Vector2(0.635f, 0.425f));
 
             var fairyVisual = fairyImg.gameObject;
             var plantsVisual = plantsImg.gameObject;
@@ -1665,12 +1668,12 @@ namespace NightPlatform.Editor
             var curtainsVisual = curtainsLeftImg.gameObject;
             var vinylVisual = vinylImg.gameObject;
 
-            // Interactive Pettable Station Cat (Story Reward)
+            // Interactive Pettable Station Cat (Story Reward — curled up cleanly on the right side of the oak credenza!)
             var catRoot = new GameObject("StationCatRoot", typeof(RectTransform), typeof(Image), typeof(Button));
             catRoot.transform.SetParent(decorRoot.transform, false);
             var catRt = catRoot.GetComponent<RectTransform>();
-            catRt.anchorMin = new Vector2(0.82f, 0.50f);
-            catRt.anchorMax = new Vector2(0.96f, 0.70f);
+            catRt.anchorMin = new Vector2(0.895f, 0.550f);
+            catRt.anchorMax = new Vector2(0.970f, 0.665f);
             catRt.offsetMin = Vector2.zero;
             catRt.offsetMax = Vector2.zero;
             var catImg = catRoot.GetComponent<Image>();
@@ -1915,16 +1918,16 @@ namespace NightPlatform.Editor
             var area = new GameObject("CustomerCounterArea", typeof(RectTransform));
             area.transform.SetParent(parent, false);
             var areaRt = area.GetComponent<RectTransform>();
-            areaRt.anchorMin = new Vector2(0.01f, 0.41f);
-            areaRt.anchorMax = new Vector2(0.95f, 0.885f);
+            areaRt.anchorMin = new Vector2(0.01f, 0.31f);
+            areaRt.anchorMax = new Vector2(0.95f, 0.78f);
             areaRt.offsetMin = Vector2.zero;
             areaRt.offsetMax = Vector2.zero;
 
-            // Cozy Idle Banner (styled as recessed brass pill floating quietly in center)
+            // Cozy Idle Banner (floats unobtrusively over lower café hall so raised station windows stay wide open!)
             var idleBanner = CreateImage(area.transform, "IdleBanner", new Color(1f, 1f, 1f, 0.92f), GetBrass("ui_brass_pill"));
             idleBanner.type = Image.Type.Sliced;
-            idleBanner.rectTransform.anchorMin = new Vector2(0.24f, 0.34f);
-            idleBanner.rectTransform.anchorMax = new Vector2(0.76f, 0.56f);
+            idleBanner.rectTransform.anchorMin = new Vector2(0.25f, 0.14f);
+            idleBanner.rectTransform.anchorMax = new Vector2(0.75f, 0.36f);
             idleBanner.rectTransform.offsetMin = Vector2.zero;
             idleBanner.rectTransform.offsetMax = Vector2.zero;
             var idleTxt = CreateText(idleBanner.transform, "IdleText", "Ждём ночных пассажиров…", 24, FontStyle.Italic, ColCream, TextAnchor.MiddleCenter);
@@ -3679,8 +3682,8 @@ namespace NightPlatform.Editor
             var extRoot = new GameObject("AnimatedExteriorWindowRoot", typeof(RectTransform), typeof(AnimatedStationWindowView));
             extRoot.transform.SetParent(backdropParent, false);
             var extRt = extRoot.GetComponent<RectTransform>();
-            extRt.anchorMin = new Vector2(0f, 0.41f);
-            extRt.anchorMax = new Vector2(1f, 1.00f);
+            extRt.anchorMin = new Vector2(0f, 0.58f);
+            extRt.anchorMax = new Vector2(1f, 0.92f);
             extRt.offsetMin = Vector2.zero;
             extRt.offsetMax = Vector2.zero;
 
@@ -3749,9 +3752,9 @@ namespace NightPlatform.Editor
             var trainImg = CreateImage(extRoot.transform, "ExpressTrain", Color.white, trainSp ?? _whiteSprite);
             trainImg.raycastTarget = false;
             trainImg.preserveAspect = true;
-            trainImg.rectTransform.anchorMin = new Vector2(0.5f, 0.30f);
-            trainImg.rectTransform.anchorMax = new Vector2(0.5f, 0.30f);
-            trainImg.rectTransform.sizeDelta = new Vector2(1680f, 255f);
+            trainImg.rectTransform.anchorMin = new Vector2(0.5f, 0.34f);
+            trainImg.rectTransform.anchorMax = new Vector2(0.5f, 0.34f);
+            trainImg.rectTransform.sizeDelta = new Vector2(1580f, 205f);
             trainImg.rectTransform.anchoredPosition = new Vector2(-1400f, 0f);
 
             var headlight = CreateImage(trainImg.transform, "TrainHeadlightBeam", new Color(1f, 0.90f, 0.62f, 0.45f), GetExterior("ext_sunbeam") ?? _whiteSprite);
@@ -3778,9 +3781,9 @@ namespace NightPlatform.Editor
                 var ped = CreateImage(extRoot.transform, $"Pedestrian_{i}", Color.white, sp);
                 ped.raycastTarget = false;
                 ped.preserveAspect = true;
-                ped.rectTransform.anchorMin = new Vector2(0.5f, 0.18f);
-                ped.rectTransform.anchorMax = new Vector2(0.5f, 0.18f);
-                ped.rectTransform.sizeDelta = new Vector2(110f, 192f);
+                ped.rectTransform.anchorMin = new Vector2(0.5f, 0.24f);
+                ped.rectTransform.anchorMax = new Vector2(0.5f, 0.24f);
+                ped.rectTransform.sizeDelta = new Vector2(92f, 156f);
                 ped.rectTransform.anchoredPosition = new Vector2(pedX[i], (i % 2 == 0) ? -4f : 6f);
                 pedestrians.Add(ped.rectTransform);
             }
