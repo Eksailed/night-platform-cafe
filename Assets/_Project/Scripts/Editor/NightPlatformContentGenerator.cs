@@ -1306,13 +1306,64 @@ namespace NightPlatform.Editor
             // Canvas
             var canvas = CreateResponsiveCanvas("MainMenuCanvas");
 
-            // Full-bleed panoramic vintage arched railway window backdrop
-            Sprite bgSp = artSprites.TryGetValue("bg_vintage_railway_window", out Sprite vintageBg) && vintageBg != null
-                ? vintageBg
-                : (artSprites.TryGetValue("bg_night_station", out Sprite stationBg) ? stationBg : _whiteSprite);
+            // Animated Night Railway Window Backdrop behind the transparent arched window frame!
+            var menuSky = CreateImage(canvas.transform, "MenuNightSky", new Color(0.05f, 0.09f, 0.20f, 1f), _whiteSprite);
+            menuSky.raycastTarget = false;
+            StretchFull(menuSky.rectTransform);
+
+            Sprite menuPlatSp = GetExterior("ext_platform_layer");
+            if (menuPlatSp != null)
+            {
+                var menuPlat = CreateImage(canvas.transform, "MenuPlatformLayer", Color.white, menuPlatSp);
+                menuPlat.raycastTarget = false;
+                menuPlat.preserveAspect = false;
+                menuPlat.rectTransform.anchorMin = new Vector2(0f, 0.56f);
+                menuPlat.rectTransform.anchorMax = new Vector2(1f, 0.96f);
+                menuPlat.rectTransform.offsetMin = Vector2.zero;
+                menuPlat.rectTransform.offsetMax = Vector2.zero;
+            }
+
+            // Gliding vintage night express train visible through the arched windows on the Main Menu!
+            var menuTrain = CreateImage(canvas.transform, "MenuExpressTrain", Color.white, GetExterior("ext_train_express") ?? _whiteSprite);
+            menuTrain.raycastTarget = false;
+            menuTrain.preserveAspect = true;
+            menuTrain.rectTransform.anchorMin = new Vector2(0.5f, 0.72f);
+            menuTrain.rectTransform.anchorMax = new Vector2(0.5f, 0.72f);
+            menuTrain.rectTransform.sizeDelta = new Vector2(1520f, 185f);
+            menuTrain.rectTransform.anchoredPosition = new Vector2(-1450f, 0f);
+
+            // Soft diagonal UI rain streaks sliding behind the glass
+            var menuRainStreaks = new List<RectTransform>();
+            var menuRainRng = new System.Random(1912);
+            for (int i = 0; i < 22; i++)
+            {
+                var drop = CreateImage(canvas.transform, $"MenuRainStreak_{i}", new Color(0.76f, 0.86f, 0.98f, 0.34f), _whiteSprite);
+                drop.raycastTarget = false;
+                drop.rectTransform.anchorMin = new Vector2(0.5f, 0.76f);
+                drop.rectTransform.anchorMax = new Vector2(0.5f, 0.76f);
+                drop.rectTransform.sizeDelta = new Vector2(2.4f, (float)(menuRainRng.NextDouble() * 34 + 26));
+                drop.rectTransform.anchoredPosition = new Vector2((float)(menuRainRng.NextDouble() * 1900 - 950), (float)(menuRainRng.NextDouble() * 440 - 220));
+                drop.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -14f);
+                menuRainStreaks.Add(drop.rectTransform);
+            }
+
+            // Full-bleed panoramic vintage arched railway window frame (transparent glass panes reveal the live night station!)
+            Sprite bgSp = GetExterior("bg_cafe_interior_frame")
+                ?? (artSprites.TryGetValue("bg_vintage_railway_window", out Sprite vintageBg) && vintageBg != null
+                    ? vintageBg
+                    : (artSprites.TryGetValue("bg_night_station", out Sprite stationBg) ? stationBg : _whiteSprite));
             var bgImg = CreateImage(canvas.transform, "Background", bgSp != null ? Color.white : ColNightBg, bgSp);
             StretchFull(bgImg.rectTransform);
             bgImg.preserveAspect = false;
+            bgImg.raycastTarget = false;
+
+            // Subtle warm lantern breathing glow overlay
+            var lampGlow = CreateImage(canvas.transform, "MenuLampGlowOverlay", new Color(1.0f, 0.78f, 0.42f, 0.12f), GetExterior("ext_sunbeam") ?? _whiteSprite);
+            lampGlow.raycastTarget = false;
+            lampGlow.rectTransform.anchorMin = new Vector2(0.05f, 0.48f);
+            lampGlow.rectTransform.anchorMax = new Vector2(0.95f, 0.96f);
+            lampGlow.rectTransform.offsetMin = Vector2.zero;
+            lampGlow.rectTransform.offsetMax = Vector2.zero;
 
             // Warm subtle lower counter vignette (keeps upper 50% window wide open!)
             var lowerDim = CreateImage(canvas.transform, "LowerCounterVignette", new Color(0.06f, 0.04f, 0.03f, 0.52f), _whiteSprite);
@@ -1474,6 +1525,20 @@ namespace NightPlatform.Editor
 
             settingsPageRoot.SetActive(false);
 
+            // Attach & wire MainMenuJournalAnimator (cozy journal entrance, wax seal stamp, ribbon sway, page flip, rain & train!)
+            var coverCg = cover.gameObject.AddComponent<CanvasGroup>();
+            var journalAnim = cover.gameObject.AddComponent<MainMenuJournalAnimator>();
+            var jSo = new SerializedObject(journalAnim);
+            jSo.FindProperty("journalCoverRect").objectReferenceValue = coverRt;
+            jSo.FindProperty("journalCanvasGroup").objectReferenceValue = coverCg;
+            jSo.FindProperty("waxSealRect").objectReferenceValue = waxSeal.rectTransform;
+            jSo.FindProperty("ribbonBookmarkRect").objectReferenceValue = ribbon.rectTransform;
+            jSo.FindProperty("rightPageRect").objectReferenceValue = rightPage.rectTransform;
+            jSo.FindProperty("lampGlowOverlay").objectReferenceValue = lampGlow;
+            AssignObjectList(jSo.FindProperty("menuRainStreaks"), menuRainStreaks);
+            jSo.FindProperty("menuTrainRect").objectReferenceValue = menuTrain.rectTransform;
+            jSo.ApplyModifiedPropertiesWithoutUndo();
+
             // Wire MainMenuController
             var ctrlGo = new GameObject("MainMenuController", typeof(MainMenuController));
             var ctrl = ctrlGo.GetComponent<MainMenuController>();
@@ -1492,6 +1557,7 @@ namespace NightPlatform.Editor
             so.FindProperty("masterVolumeSlider").objectReferenceValue = volSlider;
             so.FindProperty("statusNoteText").objectReferenceValue = statusText;
             so.FindProperty("cafeSceneName").stringValue = "Cafe";
+            so.FindProperty("journalAnimator").objectReferenceValue = journalAnim;
             so.ApplyModifiedPropertiesWithoutUndo();
 
             EditorSceneManager.SaveScene(scene, scenePath);
@@ -2273,6 +2339,7 @@ namespace NightPlatform.Editor
             mRt.offsetMax = Vector2.zero;
 
             Sprite espressoSp = artSprites.TryGetValue("prop_brass_espresso", out Sprite eSp) && eSp != null ? eSp : null;
+            RectTransform espressoRect = null;
             if (espressoSp != null)
             {
                 var espressoImg = CreateImage(machineZone.transform, "BrassEspressoMachine", Color.white, espressoSp);
@@ -2282,6 +2349,7 @@ namespace NightPlatform.Editor
                 espressoImg.rectTransform.anchorMax = new Vector2(0.76f, 0.98f);
                 espressoImg.rectTransform.offsetMin = Vector2.zero;
                 espressoImg.rectTransform.offsetMax = Vector2.zero;
+                espressoRect = espressoImg.rectTransform;
             }
 
             // Live Analog Brass Pressure Gauge mounted beside/over machine
@@ -2630,10 +2698,22 @@ namespace NightPlatform.Editor
             so.FindProperty("cupFlavorPreviewText").objectReferenceValue = cupFlavorTxt;
             so.FindProperty("dumpButton").objectReferenceValue = dumpBtn;
             so.FindProperty("serveButton").objectReferenceValue = serveBtn;
+            var craftAnim = panel.AddComponent<CupCraftAnimator>();
+            var caSo = new SerializedObject(craftAnim);
+            caSo.FindProperty("mugVisualRoot").objectReferenceValue = mugRt;
+            caSo.FindProperty("espressoMachineRect").objectReferenceValue = espressoRect != null ? espressoRect : mRt;
+            caSo.FindProperty("hotWaterKettleRect").objectReferenceValue = kRt;
+            caSo.FindProperty("cupBaseLayer").objectReferenceValue = cupBaseLayer;
+            caSo.FindProperty("cupLiquidLayer").objectReferenceValue = cupLiquidLayer;
+            caSo.FindProperty("cupAddInLayer").objectReferenceValue = cupAddInLayer;
+            caSo.FindProperty("particleSprite").objectReferenceValue = GetBrass("ui_ring_circle");
+            caSo.ApplyModifiedPropertiesWithoutUndo();
+
             so.FindProperty("uiWhiteSprite").objectReferenceValue = _whiteSprite;
             so.FindProperty("ingredientTileSprite").objectReferenceValue = GetBrass("ui_wood_tile_btn");
             so.FindProperty("brassNameplateSprite").objectReferenceValue = GetBrass("ui_brass_nameplate");
             so.FindProperty("usePhysicalJarTiles").boolValue = true;
+            so.FindProperty("craftAnimator").objectReferenceValue = craftAnim;
             so.ApplyModifiedPropertiesWithoutUndo();
             return view;
         }
@@ -2729,6 +2809,8 @@ namespace NightPlatform.Editor
 
             var (closeBtn, _) = CreateButton(footer.transform, "CloseShopButton", "Закрыть", ColWoodMid, 78f, 24, "ui_enamel_btn_crimson");
 
+            var shopModalAnim = AttachModalAnimator(root, cardRt, ModalAnimStyle.SlideUpClipboard);
+
             root.SetActive(false);
 
             var view = parent.gameObject.AddComponent<ShopOverlayView>();
@@ -2751,6 +2833,7 @@ namespace NightPlatform.Editor
             so.FindProperty("tabDecorButton").objectReferenceValue = tabDecorBtn;
             so.FindProperty("useTwoColumnCardGrid").boolValue = true;
             so.FindProperty("ownedBadgeSprite").objectReferenceValue = GetBrass("ui_wax_seal");
+            so.FindProperty("modalAnimator").objectReferenceValue = shopModalAnim;
             so.ApplyModifiedPropertiesWithoutUndo();
             return view;
         }
@@ -2934,6 +3017,8 @@ namespace NightPlatform.Editor
             ribbon.rectTransform.offsetMin = Vector2.zero;
             ribbon.rectTransform.offsetMax = Vector2.zero;
 
+            var bookModalAnim = AttachModalAnimator(root, coverRt, ModalAnimStyle.OpenBookCover);
+
             root.SetActive(false);
 
             var view = parent.gameObject.AddComponent<RecipeBookOverlayView>();
@@ -2960,6 +3045,7 @@ namespace NightPlatform.Editor
             so.FindProperty("detailIngredientsContainer").objectReferenceValue = ingGridGo.transform;
             AssignObjectList(so.FindProperty("flavorBarFills"), flavorFills);
             AssignObjectList(so.FindProperty("flavorValueTexts"), flavorVals);
+            so.FindProperty("modalAnimator").objectReferenceValue = bookModalAnim;
             so.ApplyModifiedPropertiesWithoutUndo();
             return view;
         }
@@ -2986,6 +3072,8 @@ namespace NightPlatform.Editor
 
             var (contBtn, contLbl) = CreateButton(card.transform, "ContinueButton", "К следующей ночи →", ColAmber, 112f, 28);
 
+            var dawnModalAnim = AttachModalAnimator(root, card.GetComponent<RectTransform>(), ModalAnimStyle.FadeScaleCard);
+
             root.SetActive(false);
 
             var view = parent.gameObject.AddComponent<DawnSummaryView>();
@@ -2997,6 +3085,7 @@ namespace NightPlatform.Editor
             so.FindProperty("storyNotesText").objectReferenceValue = notes;
             so.FindProperty("continueButton").objectReferenceValue = contBtn;
             so.FindProperty("continueButtonLabel").objectReferenceValue = contLbl;
+            so.FindProperty("modalAnimator").objectReferenceValue = dawnModalAnim;
             so.ApplyModifiedPropertiesWithoutUndo();
             return view;
         }
@@ -3654,6 +3743,20 @@ namespace NightPlatform.Editor
             sr.scrollSensitivity = 36f;
 
             return content.transform;
+        }
+
+        private static ModalTransitionAnimator AttachModalAnimator(GameObject overlayRoot, RectTransform cardRect, ModalAnimStyle style)
+        {
+            var backdropCg = overlayRoot.GetComponent<CanvasGroup>() ?? overlayRoot.AddComponent<CanvasGroup>();
+            var cardCg = cardRect != null ? (cardRect.GetComponent<CanvasGroup>() ?? cardRect.gameObject.AddComponent<CanvasGroup>()) : null;
+            var anim = overlayRoot.AddComponent<ModalTransitionAnimator>();
+            var aSo = new SerializedObject(anim);
+            aSo.FindProperty("animStyle").enumValueIndex = (int)style;
+            aSo.FindProperty("animatedCard").objectReferenceValue = cardRect;
+            aSo.FindProperty("backdropCanvasGroup").objectReferenceValue = backdropCg;
+            aSo.FindProperty("cardCanvasGroup").objectReferenceValue = cardCg;
+            aSo.ApplyModifiedPropertiesWithoutUndo();
+            return anim;
         }
 
         private static GameObject CreateModalBackdrop(Transform parent, string name)
