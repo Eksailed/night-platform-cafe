@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
@@ -31,6 +32,14 @@ namespace NightPlatform.UI
         [SerializeField] private Button continueButton;
         [SerializeField] private Text continueButtonLabel;
 
+        [Header("Cozy Animations (Optional)")]
+        [SerializeField] private ModalTransitionAnimator modalAnimator;
+
+        private const float CoinRollDurationSeconds = 0.75f;
+
+        private readonly StringBuilder _statsBuilder = new StringBuilder(256);
+        private Coroutine _coinRollCoroutine;
+
         public bool IsOpen => overlayRoot != null && overlayRoot.activeSelf;
 
         public event Action OnContinueClicked;
@@ -38,13 +47,27 @@ namespace NightPlatform.UI
         private void Awake()
         {
             if (continueButton != null)
+            {
                 continueButton.onClick.AddListener(() => OnContinueClicked?.Invoke());
+                if (continueButton.GetComponent<TactileFeelAnimator>() == null)
+                    continueButton.gameObject.AddComponent<TactileFeelAnimator>();
+            }
+        }
+
+        private void OnDisable()
+        {
+            StopCoinRoll();
         }
 
         public void Show(DawnSummaryData data)
         {
+            ModalTransitionAnimator animator = ResolveModalAnimator();
+
             if (overlayRoot != null)
                 overlayRoot.SetActive(true);
+
+            if (animator != null)
+                animator.PlayOpen();
 
             if (titleText != null)
             {
@@ -58,18 +81,17 @@ namespace NightPlatform.UI
 
             if (statsText != null)
             {
-                int total = data.revenueCoins + data.tipsCoins + data.discoveryBonusCoins;
-                var sb = new StringBuilder();
-                sb.AppendLine($"Обслужено гостей: {data.guestsServed}");
-                if (data.guestsMissed > 0)
-                    sb.AppendLine($"Спешили на поезд (ушли): {data.guestsMissed}");
-                sb.AppendLine($"Выручка за напитки: ₽ {data.revenueCoins}");
-                sb.AppendLine($"Чаевые: ₽ {data.tipsCoins}");
-                if (data.discoveryBonusCoins > 0)
-                    sb.AppendLine($"Бонус за новые рецепты: ₽ {data.discoveryBonusCoins}");
-                sb.AppendLine($"Итого за смену: ₽ {total}");
-                sb.Append($"Рейтинг кофейни: ★ {data.reputationStars:0.0}");
-                statsText.text = sb.ToString();
+                StopCoinRoll();
+                bool hasCoinsToRoll = data.revenueCoins > 0 || data.tipsCoins > 0 || data.discoveryBonusCoins > 0;
+                if (hasCoinsToRoll && isActiveAndEnabled && overlayRoot != null && overlayRoot.activeInHierarchy)
+                {
+                    statsText.text = FormatStatsText(data, 0, 0, 0);
+                    _coinRollCoroutine = StartCoroutine(AnimateCoinCounters(data));
+                }
+                else
+                {
+                    statsText.text = FormatStatsText(data, data.revenueCoins, data.tipsCoins, data.discoveryBonusCoins);
+                }
             }
 
             if (discoveriesText != null)
@@ -113,8 +135,92 @@ namespace NightPlatform.UI
 
         public void Hide()
         {
+            StopCoinRoll();
+
             if (overlayRoot != null)
                 overlayRoot.SetActive(false);
+        }
+
+        private ModalTransitionAnimator ResolveModalAnimator()
+        {
+            if (modalAnimator == null && overlayRoot != null)
+            {
+                modalAnimator = overlayRoot.GetComponent<ModalTransitionAnimator>();
+                if (modalAnimator == null)
+                    modalAnimator = overlayRoot.GetComponentInChildren<ModalTransitionAnimator>(true);
+                if (modalAnimator == null)
+                {
+                    modalAnimator = overlayRoot.AddComponent<ModalTransitionAnimator>();
+                    modalAnimator.Configure(ModalAnimStyle.FadeScaleCard);
+                }
+            }
+
+            return modalAnimator;
+        }
+
+        private void StopCoinRoll()
+        {
+            if (_coinRollCoroutine != null)
+            {
+                StopCoroutine(_coinRollCoroutine);
+                _coinRollCoroutine = null;
+            }
+        }
+
+        private IEnumerator AnimateCoinCounters(DawnSummaryData data)
+        {
+            float elapsed = 0f;
+            int lastRevenue = -1;
+            int lastTips = -1;
+            int lastBonus = -1;
+
+            while (elapsed < CoinRollDurationSeconds)
+            {
+                yield return null;
+                if (statsText == null)
+                {
+                    _coinRollCoroutine = null;
+                    yield break;
+                }
+
+                elapsed += Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+                float t = Mathf.Clamp01(elapsed / CoinRollDurationSeconds);
+                float inv = 1f - t;
+                float ease = 1f - (inv * inv * inv);
+
+                int currentRevenue = Mathf.RoundToInt(data.revenueCoins * ease);
+                int currentTips = Mathf.RoundToInt(data.tipsCoins * ease);
+                int currentBonus = Mathf.RoundToInt(data.discoveryBonusCoins * ease);
+
+                if (currentRevenue != lastRevenue || currentTips != lastTips || currentBonus != lastBonus)
+                {
+                    lastRevenue = currentRevenue;
+                    lastTips = currentTips;
+                    lastBonus = currentBonus;
+                    statsText.text = FormatStatsText(data, currentRevenue, currentTips, currentBonus);
+                }
+            }
+
+            if (statsText != null)
+                statsText.text = FormatStatsText(data, data.revenueCoins, data.tipsCoins, data.discoveryBonusCoins);
+
+            _coinRollCoroutine = null;
+        }
+
+        private string FormatStatsText(DawnSummaryData data, int revenueCoins, int tipsCoins, int discoveryBonusCoins)
+        {
+            int total = revenueCoins + tipsCoins + discoveryBonusCoins;
+            _statsBuilder.Clear();
+            _statsBuilder.AppendLine($"Обслужено гостей: {data.guestsServed}");
+            if (data.guestsMissed > 0)
+                _statsBuilder.AppendLine($"Спешили на поезд (ушли): {data.guestsMissed}");
+            _statsBuilder.AppendLine($"Выручка за напитки: ₽ {revenueCoins}");
+            _statsBuilder.AppendLine($"Чаевые: ₽ {tipsCoins}");
+            if (data.discoveryBonusCoins > 0)
+                _statsBuilder.AppendLine($"Бонус за новые рецепты: ₽ {discoveryBonusCoins}");
+            _statsBuilder.AppendLine($"Итого за смену: ₽ {total}");
+            _statsBuilder.Append($"Рейтинг кофейни: ★ {data.reputationStars:0.0}");
+            return _statsBuilder.ToString();
         }
     }
 }
