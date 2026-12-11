@@ -829,7 +829,7 @@ namespace NightPlatform.Core
             CustomerSO customer = selectedTicket.Customer;
             string reactionLine = customer != null && customer.isStoryCharacter
                 ? _storyService.GetReactionLine(customer, eval.Tier)
-                : FormatGenericReaction(eval.Tier);
+                : FormatGenericReaction(eval.Tier, customer);
 
             if (customer != null && customer.isStoryCharacter)
             {
@@ -854,7 +854,7 @@ namespace NightPlatform.Core
                 }
                 else
                 {
-                    _nightStoryNotes.Add($"{customer.displayName} заглянул(а) на огонёк и поделился(лась) историей.");
+                    _nightStoryNotes.Add(FormatStoryVisitNote(customer));
                 }
             }
 
@@ -910,8 +910,9 @@ namespace NightPlatform.Core
             {
                 if (floatingFeedbackView != null)
                 {
+                    string leftVerb = IsFeminineCustomer(customer) ? "ушла" : "ушёл";
                     floatingFeedbackView.SpawnBadge(
-                        $"{guestName} ушёл(ла) на поезд (-0.1 ★)",
+                        $"{guestName} {leftVerb} на поезд (-0.1 ★)",
                         new Color(0.92f, 0.52f, 0.44f, 1f));
                 }
 
@@ -1336,7 +1337,60 @@ namespace NightPlatform.Core
                 : $"Прогноз: {weather} · {ev}{note}";
         }
 
-        private static string FormatGenericReaction(SatisfactionTier tier)
+        private static readonly HashSet<string> MasculineRussianNameExceptions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "Илья", "Никита", "Данила", "Кузьма", "Лука", "Фома", "Савва", "Никола"
+        };
+
+        private static readonly HashSet<string> FeminineRussianNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "Алина", "Вера", "Элеонора", "Марфа", "Светлана", "Ксения", "Валерия", "Дарья",
+            "Любовь", "Николь", "Адель"
+        };
+
+        private static bool IsFeminineCustomer(CustomerSO customer)
+        {
+            if (customer == null || string.IsNullOrWhiteSpace(customer.displayName))
+                return false;
+
+            string trimmed = customer.displayName.Trim();
+            string[] parts = trimmed.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length == 0)
+                return false;
+
+            string firstName = parts[0];
+            if (MasculineRussianNameExceptions.Contains(firstName))
+                return false;
+
+            if (FeminineRussianNames.Contains(firstName))
+                return true;
+
+            if (parts.Length >= 2)
+            {
+                string second = parts[1];
+                if (second.EndsWith("вна", StringComparison.OrdinalIgnoreCase)
+                    || second.EndsWith("чна", StringComparison.OrdinalIgnoreCase))
+                    return true;
+                if (second.EndsWith("вич", StringComparison.OrdinalIgnoreCase)
+                    || second.EndsWith("ич", StringComparison.OrdinalIgnoreCase))
+                    return false;
+            }
+
+            char lastChar = char.ToLowerInvariant(firstName[firstName.Length - 1]);
+            return lastChar == 'а' || lastChar == 'я';
+        }
+
+        private static string FormatStoryVisitNote(CustomerSO customer)
+        {
+            string name = customer != null && !string.IsNullOrWhiteSpace(customer.displayName)
+                ? customer.displayName
+                : "Гость";
+            return IsFeminineCustomer(customer)
+                ? $"{name} заглянула на огонёк и поделилась историей."
+                : $"{name} заглянул на огонёк и поделился историей.";
+        }
+
+        private static string FormatGenericReaction(SatisfactionTier tier, CustomerSO customer = null)
         {
             switch (tier)
             {
@@ -1345,7 +1399,9 @@ namespace NightPlatform.Core
                 case SatisfactionTier.Good:
                     return "Очень приятно и тепло, благодарю! Хорошей смены.";
                 default:
-                    return "Немного не то, что я ожидал(а), но всё равно спасибо за тепло.";
+                    return IsFeminineCustomer(customer)
+                        ? "Немного не то, что я ожидала, но всё равно спасибо за тепло."
+                        : "Немного не то, что я ожидал, но всё равно спасибо за тепло.";
             }
         }
 

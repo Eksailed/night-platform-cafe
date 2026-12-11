@@ -44,6 +44,11 @@ namespace NightPlatform.UI
 
             public bool ArrivalActive;
             public float ArrivalElapsed;
+            public float ArrivalStartOffsetX;
+            public Sprite LastPortraitSprite;
+
+            public Image NameplateImage;
+            public bool HasCheckedNameplate;
 
             public float IdleTime;
             public float PhaseOffset;
@@ -57,6 +62,20 @@ namespace NightPlatform.UI
             public TactileFeelAnimator TactileFeel;
             public bool HasCheckedTactileFeel;
             public float LastAppliedSelectionScale = -1f;
+        }
+
+        private sealed class DepartingWalker
+        {
+            public GameObject Root;
+            public RectTransform Rect;
+            public CanvasGroup CanvasGroup;
+            public Vector2 StartPos;
+            public float TargetOffsetX;
+            public float BaseScaleX;
+            public float BaseScaleY;
+            public float Elapsed;
+            public float Duration;
+            public float FadeDuration;
         }
 
         private sealed class ReactionSparkle
@@ -110,8 +129,16 @@ namespace NightPlatform.UI
         [SerializeField] private GuestSlideAnimator slideAnimator;
 
         [Header("Living Counter & Ticket Tuning")]
+#pragma warning disable CS0414
         [SerializeField] private float guestArrivalDuration = 0.38f;
         [SerializeField] private float guestArrivalOffsetY = -42f;
+#pragma warning restore CS0414
+        [SerializeField] private float guestWalkInDuration = 0.85f;
+        [SerializeField] private float guestWalkInDistance = 480f;
+        [SerializeField] private float guestWalkInFadeDuration = 0.25f;
+        [SerializeField] private float guestWalkOutDuration = 0.90f;
+        [SerializeField] private float guestWalkOutDistance = 520f;
+        [SerializeField] private float guestWalkOutFadeDuration = 0.30f;
         [SerializeField] private float guestIdleBobAmplitude = 2.4f;
         [SerializeField] private float guestIdleBobFrequency = 0.65f;
         [SerializeField] private float guestIdleBreathScale = 0.008f;
@@ -129,7 +156,8 @@ namespace NightPlatform.UI
         private static readonly Color MiniPatienceGreenColor = new Color(0.32f, 0.78f, 0.46f, 1f);
         private static readonly Color MiniPatienceAmberColor = new Color(0.95f, 0.68f, 0.22f, 1f);
         private static readonly Color MiniPatienceRedColor = new Color(0.88f, 0.24f, 0.22f, 1f);
-        private static readonly Color SelectedSlotGoldColor = new Color(0.96f, 0.78f, 0.34f, 1f);
+        private static readonly Color SelectedNameplateColor = new Color(1.08f, 0.94f, 0.68f, 1f);
+        private static readonly Color UnselectedNameplateColor = new Color(0.76f, 0.70f, 0.64f, 0.92f);
         private static readonly Color UnselectedPortraitTint = new Color(0.88f, 0.86f, 0.84f, 0.96f);
 
         private static readonly string[] IdealSparkleGlyphs = { "★", "♥", "★", "♥", "✦" };
@@ -152,6 +180,10 @@ namespace NightPlatform.UI
         private CustomerSO[] _slotLastCustomers;
         private SlotAnimState[] _slotAnims;
         private int _selectedSlotIndex = -1;
+        private bool _middleSlotWalkInFromLeft = true;
+        private bool _middleSlotWalkOutToRight = true;
+        private readonly List<DepartingWalker> _departingWalkers = new List<DepartingWalker>();
+        private readonly Vector3[] _walkerWorldCorners = new Vector3[4];
 
         // Railway ticket slide-in state
         private RectTransform _ticketRect;
@@ -216,13 +248,27 @@ namespace NightPlatform.UI
                 for (int i = 0; i < guestSlots.Length; i++)
                 {
                     CounterGuestSlotUI slot = guestSlots[i];
-                    if (slot != null && slot.selectButton != null)
+                    if (slot == null)
+                        continue;
+
+                    if (slot.selectionHighlight != null)
+                    {
+                        slot.selectionHighlight.color = Color.clear;
+                        slot.selectionHighlight.gameObject.SetActive(false);
+                    }
+
+                    if (slot.selectButton != null)
                     {
                         int capturedIndex = i;
                         slot.selectButton.onClick.AddListener(() => OnGuestSlotSelected?.Invoke(capturedIndex));
                     }
                 }
             }
+        }
+
+        private void OnDestroy()
+        {
+            ClearDepartingWalkers();
         }
 
         private void Update()
@@ -233,6 +279,7 @@ namespace NightPlatform.UI
             if (unscaledDt > 0f)
             {
                 UpdateGuestSlotAnimations(unscaledDt);
+                UpdateDepartingWalkers(unscaledDt);
                 UpdateTicketSlideIn(unscaledDt);
                 UpdateTypewriter(unscaledDt);
                 UpdateReactionSparkles(unscaledDt);
@@ -263,9 +310,20 @@ namespace NightPlatform.UI
             {
                 for (int i = 0; i < guestSlots.Length; i++)
                 {
+                    CounterGuestSlotUI slotUi = guestSlots[i];
+                    if (slotUi != null
+                        && _slotLastCustomers != null
+                        && i < _slotLastCustomers.Length
+                        && _slotLastCustomers[i] != null
+                        && slotUi.slotRoot != null
+                        && slotUi.slotRoot.activeInHierarchy)
+                    {
+                        SpawnDepartingWalker(i, slotUi, _slotAnims[i], _slotLastCustomers[i]);
+                    }
+
                     ResetSlotState(i);
-                    if (guestSlots[i] != null && guestSlots[i].slotRoot != null)
-                        guestSlots[i].slotRoot.SetActive(false);
+                    if (slotUi != null && slotUi.slotRoot != null)
+                        slotUi.slotRoot.SetActive(false);
                 }
             }
 
@@ -359,6 +417,14 @@ namespace NightPlatform.UI
                 SlotAnimState anim = _slotAnims[i];
                 ActiveGuestTicket ticket = (activeSlots != null && i < activeSlots.Count) ? activeSlots[i] : null;
                 bool occupied = ticket != null;
+                CustomerSO incomingCustomer = occupied ? ticket.Customer : null;
+                CustomerSO previousCustomer = _slotLastCustomers[i];
+
+                bool guestDeparted = previousCustomer != null && (!occupied || incomingCustomer != previousCustomer);
+                if (guestDeparted)
+                {
+                    SpawnDepartingWalker(i, slotUi, anim, previousCustomer);
+                }
 
                 if (slotUi.slotRoot != null)
                     slotUi.slotRoot.SetActive(occupied);
@@ -368,23 +434,25 @@ namespace NightPlatform.UI
 
                 if (!occupied)
                 {
-                    if (anim.Occupied || _slotLastCustomers[i] != null)
+                    if (anim.Occupied || previousCustomer != null)
                         ResetSlotState(i);
                     continue;
                 }
 
                 CaptureSlotRestPoseIfNeeded(slotUi, anim);
 
-                CustomerSO customer = ticket.Customer;
-                bool isNewGuest = !anim.Occupied || customer != _slotLastCustomers[i];
+                CustomerSO customer = incomingCustomer;
+                bool isNewGuest = !anim.Occupied || customer != previousCustomer;
                 if (isNewGuest)
                 {
                     _slotLastCustomers[i] = customer;
                     anim.Occupied = true;
                     anim.ArrivalActive = true;
                     anim.ArrivalElapsed = 0f;
+                    anim.ArrivalStartOffsetX = ResolveWalkInStartOffsetX(i);
                     anim.ReactionActive = false;
                     anim.ReactionElapsed = 0f;
+                    anim.LastPortraitSprite = null;
                 }
 
                 bool isSelected = i == selectedIndex;
@@ -392,19 +460,26 @@ namespace NightPlatform.UI
 
                 if (slotUi.slotRoot != null)
                 {
-                    float scale = isSelected ? 1.06f : 0.94f;
+                    float scale = isSelected ? 1.04f : 0.95f;
                     ApplySlotSelectionScale(slotUi, anim, scale);
                 }
 
                 if (slotUi.selectionHighlight != null)
                 {
-                    slotUi.selectionHighlight.gameObject.SetActive(isSelected);
-                    slotUi.selectionHighlight.color = SelectedSlotGoldColor;
+                    slotUi.selectionHighlight.color = Color.clear;
+                    slotUi.selectionHighlight.gameObject.SetActive(false);
+                }
+
+                Image nameplateImg = ResolveNameplateImage(slotUi, anim);
+                if (nameplateImg != null)
+                {
+                    nameplateImg.color = isSelected ? SelectedNameplateColor : UnselectedNameplateColor;
                 }
 
                 CustomerMood mood = isSelected ? _selectedGuestMood : CustomerMood.Neutral;
                 Sprite sprite = customer != null ? customer.GetPortrait(mood) : null;
                 bool hasSprite = sprite != null;
+                anim.LastPortraitSprite = sprite;
 
                 anim.TargetPortraitColor = isSelected ? Color.white : UnselectedPortraitTint;
                 anim.TargetFallbackColor = customer != null
@@ -787,12 +862,19 @@ namespace NightPlatform.UI
             anim.IsUrgentPatience = false;
             anim.ArrivalActive = false;
             anim.ArrivalElapsed = 0f;
+            anim.ArrivalStartOffsetX = 0f;
+            anim.LastPortraitSprite = null;
             anim.ReactionActive = false;
             anim.ReactionElapsed = 0f;
 
             if (guestSlots != null && index < guestSlots.Length && guestSlots[index] != null)
             {
                 CounterGuestSlotUI slotUi = guestSlots[index];
+                if (slotUi.selectionHighlight != null)
+                {
+                    slotUi.selectionHighlight.color = Color.clear;
+                    slotUi.selectionHighlight.gameObject.SetActive(false);
+                }
                 if (slotUi.portraitImage != null && anim.HasCapturedPortraitRest)
                 {
                     RectTransform rt = slotUi.portraitImage.rectTransform;
@@ -831,12 +913,202 @@ namespace NightPlatform.UI
                 slotUi.slotRoot.transform.localScale = targetScale;
         }
 
+        private Image ResolveNameplateImage(CounterGuestSlotUI slotUi, SlotAnimState anim)
+        {
+            if (anim.HasCheckedNameplate)
+                return anim.NameplateImage;
+
+            anim.HasCheckedNameplate = true;
+            if (slotUi == null)
+                return null;
+
+            if (slotUi.nameText != null && slotUi.nameText.transform.parent != null)
+            {
+                Transform parent = slotUi.nameText.transform.parent;
+                if (slotUi.slotRoot == null || parent != slotUi.slotRoot.transform)
+                    anim.NameplateImage = parent.GetComponent<Image>();
+            }
+
+            if (anim.NameplateImage == null && slotUi.slotRoot != null)
+            {
+                Transform plateTf = slotUi.slotRoot.transform.Find("Nameplate");
+                if (plateTf != null)
+                    anim.NameplateImage = plateTf.GetComponent<Image>();
+            }
+
+            return anim.NameplateImage;
+        }
+
+        private float ResolveWalkInStartOffsetX(int slotIndex)
+        {
+            float dist = Mathf.Max(80f, guestWalkInDistance);
+            if (slotIndex == 0)
+                return -dist;
+            if (slotIndex >= 2)
+                return dist;
+
+            float offset = _middleSlotWalkInFromLeft ? -dist : dist;
+            _middleSlotWalkInFromLeft = !_middleSlotWalkInFromLeft;
+            return offset;
+        }
+
+        private float ResolveWalkOutOffsetX(int slotIndex)
+        {
+            float dist = Mathf.Max(80f, guestWalkOutDistance);
+            if (slotIndex == 0)
+                return -dist;
+            if (slotIndex >= 2)
+                return dist;
+
+            float offset = _middleSlotWalkOutToRight ? dist : -dist;
+            _middleSlotWalkOutToRight = !_middleSlotWalkOutToRight;
+            return offset;
+        }
+
+        private void SpawnDepartingWalker(int slotIndex, CounterGuestSlotUI slotUi, SlotAnimState anim, CustomerSO departingCustomer)
+        {
+            if (!Application.isPlaying || !gameObject.activeInHierarchy || slotUi == null || slotUi.slotRoot == null || departingCustomer == null)
+                return;
+
+            Sprite sprite = anim != null && anim.LastPortraitSprite != null
+                ? anim.LastPortraitSprite
+                : (slotUi.portraitImage != null && slotUi.portraitImage.sprite != null
+                    ? slotUi.portraitImage.sprite
+                    : departingCustomer.GetPortrait(CustomerMood.Neutral));
+            if (sprite == null)
+                return;
+
+            RectTransform parentRt = slotUi.slotRoot.transform.parent as RectTransform;
+            if (parentRt == null)
+                parentRt = transform as RectTransform;
+            if (parentRt == null)
+                return;
+
+            Vector2 startPos = Vector2.zero;
+            Vector2 size = new Vector2(220f, 340f);
+            RectTransform sourceRt = slotUi.portraitImage != null
+                ? slotUi.portraitImage.rectTransform
+                : slotUi.slotRoot.transform as RectTransform;
+
+            if (sourceRt != null)
+            {
+                sourceRt.GetWorldCorners(_walkerWorldCorners);
+                Vector3 minLocal = parentRt.InverseTransformPoint(_walkerWorldCorners[0]);
+                Vector3 maxLocal = parentRt.InverseTransformPoint(_walkerWorldCorners[2]);
+                float width = Mathf.Abs(maxLocal.x - minLocal.x);
+                float height = Mathf.Abs(maxLocal.y - minLocal.y);
+                if (width > 4f && height > 4f)
+                {
+                    startPos = new Vector2((minLocal.x + maxLocal.x) * 0.5f, (minLocal.y + maxLocal.y) * 0.5f);
+                    size = new Vector2(width, height);
+                }
+                else if (slotUi.slotRoot.transform is RectTransform slotRt)
+                {
+                    startPos = slotRt.anchoredPosition;
+                    if (slotRt.rect.width > 4f && slotRt.rect.height > 4f)
+                        size = slotRt.rect.size;
+                }
+            }
+
+            var walkerGo = new GameObject($"DepartingGuest_{slotIndex}", typeof(RectTransform), typeof(CanvasGroup), typeof(Image));
+            walkerGo.transform.SetParent(parentRt, false);
+            walkerGo.transform.SetAsFirstSibling();
+
+            var rt = walkerGo.GetComponent<RectTransform>();
+            Vector2 parentPivot = parentRt.pivot;
+            rt.anchorMin = parentPivot;
+            rt.anchorMax = parentPivot;
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.sizeDelta = size;
+            rt.anchoredPosition = startPos;
+
+            var img = walkerGo.GetComponent<Image>();
+            img.sprite = sprite;
+            img.preserveAspect = true;
+            img.color = Color.white;
+            img.raycastTarget = false;
+
+            var cg = walkerGo.GetComponent<CanvasGroup>();
+            cg.alpha = 1f;
+            cg.interactable = false;
+            cg.blocksRaycasts = false;
+
+            float targetOffsetX = ResolveWalkOutOffsetX(slotIndex);
+            float baseScaleX = targetOffsetX >= 0f ? -1f : 1f;
+            rt.localScale = new Vector3(baseScaleX, 1f, 1f);
+
+            _departingWalkers.Add(new DepartingWalker
+            {
+                Root = walkerGo,
+                Rect = rt,
+                CanvasGroup = cg,
+                StartPos = startPos,
+                TargetOffsetX = targetOffsetX,
+                BaseScaleX = baseScaleX,
+                BaseScaleY = 1f,
+                Elapsed = 0f,
+                Duration = Mathf.Max(0.20f, guestWalkOutDuration),
+                FadeDuration = Mathf.Max(0.05f, guestWalkOutFadeDuration)
+            });
+        }
+
+        private void UpdateDepartingWalkers(float dt)
+        {
+            if (_departingWalkers.Count == 0)
+                return;
+
+            for (int i = _departingWalkers.Count - 1; i >= 0; i--)
+            {
+                DepartingWalker w = _departingWalkers[i];
+                if (w == null || w.Root == null)
+                {
+                    _departingWalkers.RemoveAt(i);
+                    continue;
+                }
+
+                w.Elapsed += dt;
+                float dur = Mathf.Max(0.20f, w.Duration);
+                float t = Mathf.Clamp01(w.Elapsed / dur);
+
+                float moveT = t * (0.35f + 0.65f * t);
+                float offsetX = Mathf.Lerp(0f, w.TargetOffsetX, moveT);
+
+                float strideWave = Mathf.Sin(t * Mathf.PI * 5f);
+                float strideHopY = Mathf.Abs(strideWave) * 11f;
+                float strideLeanZ = strideWave * 2.2f * (w.TargetOffsetX >= 0f ? -1f : 1f);
+
+                w.Rect.anchoredPosition = w.StartPos + new Vector2(offsetX, strideHopY);
+                w.Rect.localScale = new Vector3(w.BaseScaleX, w.BaseScaleY, 1f);
+                w.Rect.localRotation = Quaternion.Euler(0f, 0f, strideLeanZ);
+
+                float fadeDur = Mathf.Clamp(w.FadeDuration, 0.05f, dur);
+                float remaining = dur - w.Elapsed;
+                w.CanvasGroup.alpha = remaining < fadeDur ? Mathf.Clamp01(remaining / fadeDur) : 1f;
+
+                if (t >= 1f)
+                {
+                    Destroy(w.Root);
+                    _departingWalkers.RemoveAt(i);
+                }
+            }
+        }
+
+        private void ClearDepartingWalkers()
+        {
+            for (int i = _departingWalkers.Count - 1; i >= 0; i--)
+            {
+                if (_departingWalkers[i] != null && _departingWalkers[i].Root != null)
+                    Destroy(_departingWalkers[i].Root);
+            }
+            _departingWalkers.Clear();
+        }
+
         private void UpdateGuestSlotAnimations(float dt)
         {
             if (guestSlots == null || _slotAnims == null)
                 return;
 
-            float arrivalDur = Mathf.Max(0.08f, guestArrivalDuration);
+            float arrivalDur = Mathf.Max(0.12f, guestWalkInDuration);
 
             for (int i = 0; i < guestSlots.Length && i < _slotAnims.Length; i++)
             {
@@ -875,22 +1147,31 @@ namespace NightPlatform.UI
 
         private void ApplySlotVisualTransform(CounterGuestSlotUI slotUi, SlotAnimState anim)
         {
-            float arrivalDur = Mathf.Max(0.08f, guestArrivalDuration);
-            float arrivalT = anim.ArrivalActive ? Mathf.Clamp01(anim.ArrivalElapsed / arrivalDur) : 1f;
+            float walkDur = Mathf.Max(0.12f, guestWalkInDuration);
+            float arrivalT = anim.ArrivalActive ? Mathf.Clamp01(anim.ArrivalElapsed / walkDur) : 1f;
             float arrivalEase = EaseOutCubic(arrivalT);
-            float arrivalOffsetY = Mathf.Lerp(guestArrivalOffsetY, 0f, arrivalEase);
-            float arrivalAlpha = anim.ArrivalActive ? Mathf.Clamp01(arrivalT / 0.82f) : 1f;
+
+            float walkOffsetX = anim.ArrivalActive ? Mathf.Lerp(anim.ArrivalStartOffsetX, 0f, arrivalEase) : 0f;
+            float strideWave = anim.ArrivalActive ? Mathf.Sin(arrivalT * Mathf.PI * 5f) : 0f;
+            float strideHopY = anim.ArrivalActive ? Mathf.Abs(strideWave) * 12f : 0f;
+            float strideLeanZ = anim.ArrivalActive
+                ? strideWave * 2.2f * (anim.ArrivalStartOffsetX < 0f ? -1f : 1f) * (1f - arrivalT * 0.25f)
+                : 0f;
+
+            float fadeDur = Mathf.Max(0.05f, guestWalkInFadeDuration);
+            float arrivalAlpha = anim.ArrivalActive ? Mathf.Clamp01(anim.ArrivalElapsed / fadeDur) : 1f;
 
             // Gentle out-of-phase living breathing idle
+            float idleBlend = anim.ArrivalActive ? arrivalEase * arrivalEase : 1f;
             float freq = Mathf.Max(0.1f, guestIdleBobFrequency) * anim.FrequencyMultiplier;
             float angle = anim.IdleTime * freq * Mathf.PI * 2f + anim.PhaseOffset;
-            float bobY = Mathf.Sin(angle) * guestIdleBobAmplitude * arrivalEase;
-            float breath = Mathf.Sin(angle - 0.55f) * guestIdleBreathScale * arrivalEase;
+            float bobY = Mathf.Sin(angle) * guestIdleBobAmplitude * idleBlend;
+            float breath = Mathf.Sin(angle - 0.55f) * guestIdleBreathScale * idleBlend;
 
-            Vector2 offset = new Vector2(0f, arrivalOffsetY + bobY);
+            Vector2 offset = new Vector2(walkOffsetX, strideHopY + bobY);
             float scaleX = 1f - breath * 0.45f;
             float scaleY = 1f + breath;
-            float rotZ = 0f;
+            float rotZ = strideLeanZ;
 
             if (anim.ReactionActive)
             {
