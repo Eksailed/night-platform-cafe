@@ -345,6 +345,7 @@ namespace NightPlatform.Core
                 : $"Ночь {nightNum}/12";
             string forecast = BuildPrepForecastText(_currentNightConfig);
 
+            if (audioController != null) audioController.PlayClipboardOpen();
             if (shopOverlayView != null)
             {
                 shopOverlayView.Open(
@@ -421,6 +422,11 @@ namespace NightPlatform.Core
 
             if (atmosphereView != null)
                 atmosphereView.NotifyGuestApproaching();
+            if (audioController != null)
+            {
+                audioController.PlayDoorBell();
+                audioController.PlayFootstepsEnter();
+            }
 
             _counterSlots[slotIndex] = ticket;
 
@@ -465,7 +471,7 @@ namespace NightPlatform.Core
             if (slotIndex == _selectedSlotIndex)
                 return;
 
-            if (audioController != null) audioController.PlayUiClick();
+            if (audioController != null) audioController.PlayTicketSlide();
             SelectCounterSlot(slotIndex);
         }
 
@@ -614,6 +620,7 @@ namespace NightPlatform.Core
 
             if (wasReaction && finishedSlot >= 0 && finishedSlot < _counterSlots.Length)
             {
+                if (audioController != null) audioController.PlayGuestLeave();
                 ClearSlotState(finishedSlot);
                 _scheduler.CompleteGuestInSlot(finishedSlot);
             }
@@ -665,7 +672,7 @@ namespace NightPlatform.Core
             if (!added) return;
 
             if (audioController != null)
-                audioController.PlayPour(ingredient.pourSfx);
+                audioController.PlayIngredientAdd(ingredient);
 
             if (ingredient.category == IngredientCategory.Base && tutorialOverlay != null)
                 tutorialOverlay.NotifyBaseAdded();
@@ -689,7 +696,7 @@ namespace NightPlatform.Core
                 return;
 
             _cup.SetIce(!_cup.HasIce);
-            if (audioController != null) audioController.PlayUiClick();
+            if (audioController != null) audioController.PlayIceClink();
 
             if (craftStationView != null)
                 craftStationView.RefreshCupVisual(_cup, GetSelectedTicket() != null);
@@ -704,7 +711,12 @@ namespace NightPlatform.Core
             float bonusWidth = _shopService.GetBrewSweetSpotBonus();
             _brewMiniGame.BeginHold(simplified, bonusWidth);
 
-            if (audioController != null) audioController.PlayBrewSteam();
+            if (audioController != null)
+            {
+                if (_shopService.IsUpgradeOwned("equip_grinder_mk2"))
+                    audioController.PlayGrinder();
+                audioController.PlayBrewSteam();
+            }
 
             if (simplified)
             {
@@ -751,7 +763,7 @@ namespace NightPlatform.Core
 
             _cup.Clear();
             _brewMiniGame.Reset();
-            if (audioController != null) audioController.PlayUiClick();
+            if (audioController != null) audioController.PlayDumpSink();
 
             if (craftStationView != null)
             {
@@ -821,6 +833,7 @@ namespace NightPlatform.Core
 
             if (audioController != null)
             {
+                audioController.PlayMugServe();
                 audioController.PlayServeChime(eval.Tier);
                 audioController.PlayCoin();
             }
@@ -895,6 +908,7 @@ namespace NightPlatform.Core
         private void HandleGuestTimedOutAtSlot(int slotIndex, ActiveGuestTicket ticket)
         {
             if (ticket == null) return;
+            if (audioController != null) audioController.PlayGuestLeave();
             _nightGuestsMissed++;
             _reputation.ApplyMissedGuest();
 
@@ -972,6 +986,8 @@ namespace NightPlatform.Core
 
             if (atmosphereView != null)
                 atmosphereView.SetNightProgress(1f);
+            if (audioController != null)
+                audioController.PlayDawnChime();
 
             var summary = new DawnSummaryData
             {
@@ -1001,8 +1017,8 @@ namespace NightPlatform.Core
 
         private void HandleOpenRecipeBook()
         {
-            if (audioController != null) audioController.PlayUiClick();
             if (recipeBookOverlayView == null || recipeBookOverlayView.IsOpen) return;
+            if (audioController != null) audioController.PlayPageFlip();
 
             _scheduler.Clock.PushPause(PauseRecipeBook);
             recipeBookOverlayView.Open(allRecipes, _recipeBook);
@@ -1010,8 +1026,8 @@ namespace NightPlatform.Core
 
         private void HandleCloseRecipeBook()
         {
-            if (audioController != null) audioController.PlayUiClick();
             if (recipeBookOverlayView == null || !recipeBookOverlayView.IsOpen) return;
+            if (audioController != null) audioController.PlayPageFlip();
 
             recipeBookOverlayView.Close();
             _scheduler.Clock.PopPause(PauseRecipeBook);
@@ -1022,7 +1038,7 @@ namespace NightPlatform.Core
             if (_phase != GamePhase.ShiftRunning || shopOverlayView == null || shopOverlayView.IsOpen)
                 return;
 
-            if (audioController != null) audioController.PlayUiClick();
+            if (audioController != null) audioController.PlayClipboardOpen();
             _scheduler.Clock.PushPause(PauseShop);
 
             int nightNum = Mathf.Max(1, _saveData.currentNight);
@@ -1053,7 +1069,11 @@ namespace NightPlatform.Core
             bool purchased = _shopService.TryPurchase(upgrade);
             if (!purchased) return;
 
-            if (audioController != null) audioController.PlayCoin();
+            if (audioController != null)
+            {
+                audioController.PlayShopBuy();
+                audioController.PlayWaxStamp();
+            }
 
             if (upgrade.type == UpgradeType.Music)
             {
@@ -1075,8 +1095,8 @@ namespace NightPlatform.Core
 
         private void HandleOpenPauseMenu()
         {
-            if (audioController != null) audioController.PlayUiClick();
             if (pauseOverlayRoot == null || pauseOverlayRoot.activeSelf) return;
+            if (audioController != null) audioController.PlayPauseSign();
 
             _scheduler.Clock.PushPause(PauseMenu);
             pauseOverlayRoot.SetActive(true);
