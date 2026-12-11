@@ -1303,6 +1303,9 @@ namespace NightPlatform.Editor
             // EventSystem (New Input System)
             CreateEventSystem();
 
+            // Global UI Hover & Click Tick Sound Feedback (Main Menu)
+            CreateUiSoundFeedbackManager();
+
             // Canvas
             var canvas = CreateResponsiveCanvas("MainMenuCanvas");
 
@@ -1643,6 +1646,9 @@ namespace NightPlatform.Editor
 
             // 5. EventSystem
             CreateEventSystem();
+
+            // 5B. Global UI Hover & Click Tick Sound Feedback (Cafe Scene — all menus, tabs, shelves, modals!)
+            CreateUiSoundFeedbackManager();
 
             // 6. Responsive Canvas (1920x1080 Expand)
             var canvas = CreateResponsiveCanvas("CafeCanvas");
@@ -2530,37 +2536,37 @@ namespace NightPlatform.Editor
             mugOverlay.preserveAspect = true;
             StretchFull(mugOverlay.rectTransform);
 
-            // Animated Curling Painterly Steam Wisps rising cleanly above mug rim (parent Image disabled/clear -> ZERO yellow box!)
+            // Animated Curling Painterly Steam Wisps emerging directly from the crystal glass rim (zero floating gap!)
             Sprite steamWispSp = GetBrass("ui_steam_wisp");
-            var cupSteam = CreateImage(centerZone.transform, "SteamVisual", Color.clear, _whiteSprite);
+            var cupSteam = CreateImage(mugRoot.transform, "SteamVisual", Color.clear, _whiteSprite);
             cupSteam.raycastTarget = false;
             cupSteam.enabled = false;
-            cupSteam.rectTransform.anchorMin = new Vector2(0.385f, 0.81f);
-            cupSteam.rectTransform.anchorMax = new Vector2(0.625f, 1.12f);
+            cupSteam.rectTransform.anchorMin = new Vector2(0.18f, 0.66f);
+            cupSteam.rectTransform.anchorMax = new Vector2(0.68f, 0.96f);
             cupSteam.rectTransform.offsetMin = Vector2.zero;
             cupSteam.rectTransform.offsetMax = Vector2.zero;
 
             var wisp1 = CreateImage(cupSteam.transform, "SteamWisp_1", new Color(0.96f, 0.94f, 0.89f, 0.55f), steamWispSp);
             wisp1.raycastTarget = false;
             wisp1.preserveAspect = true;
-            wisp1.rectTransform.anchorMin = new Vector2(0.08f, 0.02f);
-            wisp1.rectTransform.anchorMax = new Vector2(0.44f, 0.88f);
+            wisp1.rectTransform.anchorMin = new Vector2(0.06f, 0.00f);
+            wisp1.rectTransform.anchorMax = new Vector2(0.42f, 0.56f);
             wisp1.rectTransform.offsetMin = Vector2.zero;
             wisp1.rectTransform.offsetMax = Vector2.zero;
 
             var wisp2 = CreateImage(cupSteam.transform, "SteamWisp_2", new Color(0.96f, 0.94f, 0.89f, 0.55f), steamWispSp);
             wisp2.raycastTarget = false;
             wisp2.preserveAspect = true;
-            wisp2.rectTransform.anchorMin = new Vector2(0.32f, 0.08f);
-            wisp2.rectTransform.anchorMax = new Vector2(0.68f, 0.96f);
+            wisp2.rectTransform.anchorMin = new Vector2(0.32f, 0.02f);
+            wisp2.rectTransform.anchorMax = new Vector2(0.68f, 0.62f);
             wisp2.rectTransform.offsetMin = Vector2.zero;
             wisp2.rectTransform.offsetMax = Vector2.zero;
 
             var wisp3 = CreateImage(cupSteam.transform, "SteamWisp_3", new Color(0.96f, 0.94f, 0.89f, 0.55f), steamWispSp);
             wisp3.raycastTarget = false;
             wisp3.preserveAspect = true;
-            wisp3.rectTransform.anchorMin = new Vector2(0.56f, 0.02f);
-            wisp3.rectTransform.anchorMax = new Vector2(0.92f, 0.88f);
+            wisp3.rectTransform.anchorMin = new Vector2(0.58f, 0.00f);
+            wisp3.rectTransform.anchorMax = new Vector2(0.94f, 0.56f);
             wisp3.rectTransform.offsetMin = Vector2.zero;
             wisp3.rectTransform.offsetMax = Vector2.zero;
 
@@ -3307,6 +3313,24 @@ namespace NightPlatform.Editor
         private static void CreateEventSystem()
         {
             new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
+        }
+
+        private static UiSoundFeedbackManager CreateUiSoundFeedbackManager()
+        {
+            var go = new GameObject("UiSoundFeedbackManager", typeof(AudioSource), typeof(UiSoundFeedbackManager));
+            var src = go.GetComponent<AudioSource>();
+            src.playOnAwake = false;
+            src.loop = false;
+            src.spatialBlend = 0f;
+
+            var mgr = go.GetComponent<UiSoundFeedbackManager>();
+            var so = new SerializedObject(mgr);
+            so.FindProperty("sfxSource").objectReferenceValue = src;
+            so.FindProperty("hoverTickClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(ProjectRoot + "/Audio/SFX/sfx_ui_hover.wav");
+            so.FindProperty("clickTickClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(ProjectRoot + "/Audio/SFX/sfx_ui_click.wav");
+            so.FindProperty("pageFlipClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(ProjectRoot + "/Audio/SFX/sfx_page_flip.wav");
+            so.ApplyModifiedPropertiesWithoutUndo();
+            return mgr;
         }
 
         private static Canvas CreateResponsiveCanvas(string name)

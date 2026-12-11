@@ -17,12 +17,12 @@ namespace NightPlatform.UI
         [SerializeField] private Sprite steamWispSprite;
 
         [Header("Motion")]
-        [SerializeField] private float riseHeight = 68f;
-        [SerializeField] private float swayAmplitude = 12f;
-        [SerializeField] private float tiltAmplitude = 8f;
-        [SerializeField] private float minScale = 0.65f;
-        [SerializeField] private float maxScale = 1.25f;
-        [SerializeField] private float cycleDuration = 3.2f;
+        [SerializeField] private float riseHeight = 36f;
+        [SerializeField] private float swayAmplitude = 7.5f;
+        [SerializeField] private float tiltAmplitude = 7f;
+        [SerializeField] private float minScale = 0.72f;
+        [SerializeField] private float maxScale = 1.15f;
+        [SerializeField] private float cycleDuration = 3.0f;
         [SerializeField] private bool useUnscaledTime = false;
 
         [Header("Colors")]

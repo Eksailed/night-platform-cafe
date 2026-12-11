@@ -126,6 +126,7 @@ namespace NightPlatform.UI
 
         public void OpenSettings()
         {
+            UiSoundFeedbackManager.Instance?.PlayPageFlip();
             ResolveJournalAnimator();
             if (journalAnimator != null && journalAnimator.isActiveAndEnabled)
                 journalAnimator.PlayPageFlip(menuPageRoot, settingsPageRoot);
@@ -135,6 +136,7 @@ namespace NightPlatform.UI
 
         public void CloseSettings()
         {
+            UiSoundFeedbackManager.Instance?.PlayPageFlip();
             ResolveJournalAnimator();
             if (journalAnimator != null && journalAnimator.isActiveAndEnabled)
                 journalAnimator.PlayPageFlip(settingsPageRoot, menuPageRoot);
