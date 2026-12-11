@@ -28,11 +28,16 @@ namespace NightPlatform.UI
         [SerializeField] private Text statusNoteText;
         [SerializeField] private string cafeSceneName = "Cafe";
 
+        [Header("Animation (Optional)")]
+        [SerializeField] private MainMenuJournalAnimator journalAnimator;
+
         private SaveData _loadedSave;
         private bool _hasExistingSave;
 
         private void Start()
         {
+            ResolveJournalAnimator();
+
             _hasExistingSave = File.Exists(SaveSystem.DefaultSavePath);
             _loadedSave = SaveSystem.LoadOrDefault(SaveSystem.DefaultSavePath);
             if (_loadedSave.settings == null)
@@ -59,10 +64,19 @@ namespace NightPlatform.UI
                 quitButton.onClick.AddListener(OnQuitClicked);
 
             if (openSettingsButton != null)
-                openSettingsButton.onClick.AddListener(() => ShowSettingsPage(true));
+                openSettingsButton.onClick.AddListener(OpenSettings);
 
             if (backFromSettingsButton != null)
-                backFromSettingsButton.onClick.AddListener(() => ShowSettingsPage(false));
+                backFromSettingsButton.onClick.AddListener(CloseSettings);
+
+            if (journalAnimator != null)
+            {
+                journalAnimator.AttachJournalEntryHover(continueButton);
+                journalAnimator.AttachJournalEntryHover(newGameButton);
+                journalAnimator.AttachJournalEntryHover(openSettingsButton);
+                journalAnimator.AttachJournalEntryHover(quitButton);
+                journalAnimator.AttachJournalEntryHover(backFromSettingsButton);
+            }
 
             ShowSettingsPage(false);
 
@@ -108,6 +122,34 @@ namespace NightPlatform.UI
                     ? $"★ {_loadedSave.reputation:0.0}  ·  ₽ {_loadedSave.money}"
                     : "Добро пожаловать за стойку!";
             }
+        }
+
+        public void OpenSettings()
+        {
+            ResolveJournalAnimator();
+            if (journalAnimator != null && journalAnimator.isActiveAndEnabled)
+                journalAnimator.PlayPageFlip(menuPageRoot, settingsPageRoot);
+            else
+                ShowSettingsPage(true);
+        }
+
+        public void CloseSettings()
+        {
+            ResolveJournalAnimator();
+            if (journalAnimator != null && journalAnimator.isActiveAndEnabled)
+                journalAnimator.PlayPageFlip(settingsPageRoot, menuPageRoot);
+            else
+                ShowSettingsPage(false);
+        }
+
+        private void ResolveJournalAnimator()
+        {
+            if (journalAnimator != null)
+                return;
+
+            journalAnimator = GetComponentInChildren<MainMenuJournalAnimator>(true);
+            if (journalAnimator == null)
+                journalAnimator = FindFirstObjectByType<MainMenuJournalAnimator>(FindObjectsInactive.Include);
         }
 
         private void ShowSettingsPage(bool showSettings)
