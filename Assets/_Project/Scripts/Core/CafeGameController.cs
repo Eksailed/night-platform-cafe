@@ -936,7 +936,7 @@ namespace NightPlatform.Core
 
             string byeLine = customer != null && customer.isStoryCharacter
                 ? _storyService.GetTimeoutLine(customer)
-                : "Ой, мой поезд уже объявляют! Простите, не успеваю — загляну в другой раз!";
+                : FormatGenericTimeoutLine(customer);
 
             if (FindFirstOccupiedSlot() < 0)
             {
@@ -1357,47 +1357,9 @@ namespace NightPlatform.Core
                 : $"Прогноз: {weather} · {ev}{note}";
         }
 
-        private static readonly HashSet<string> MasculineRussianNameExceptions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
-            "Илья", "Никита", "Данила", "Кузьма", "Лука", "Фома", "Савва", "Никола"
-        };
-
-        private static readonly HashSet<string> FeminineRussianNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
-            "Алина", "Вера", "Элеонора", "Марфа", "Светлана", "Ксения", "Валерия", "Дарья",
-            "Любовь", "Николь", "Адель"
-        };
-
         private static bool IsFeminineCustomer(CustomerSO customer)
         {
-            if (customer == null || string.IsNullOrWhiteSpace(customer.displayName))
-                return false;
-
-            string trimmed = customer.displayName.Trim();
-            string[] parts = trimmed.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-            if (parts.Length == 0)
-                return false;
-
-            string firstName = parts[0];
-            if (MasculineRussianNameExceptions.Contains(firstName))
-                return false;
-
-            if (FeminineRussianNames.Contains(firstName))
-                return true;
-
-            if (parts.Length >= 2)
-            {
-                string second = parts[1];
-                if (second.EndsWith("вна", StringComparison.OrdinalIgnoreCase)
-                    || second.EndsWith("чна", StringComparison.OrdinalIgnoreCase))
-                    return true;
-                if (second.EndsWith("вич", StringComparison.OrdinalIgnoreCase)
-                    || second.EndsWith("ич", StringComparison.OrdinalIgnoreCase))
-                    return false;
-            }
-
-            char lastChar = char.ToLowerInvariant(firstName[firstName.Length - 1]);
-            return lastChar == 'а' || lastChar == 'я';
+            return GuestSpeechPersona.IsFemale(GuestSpeechPersona.Resolve(customer));
         }
 
         private static string FormatStoryVisitNote(CustomerSO customer)
@@ -1410,18 +1372,62 @@ namespace NightPlatform.Core
                 : $"{name} заглянул на огонёк и поделился историей.";
         }
 
+        private static string FormatGenericTimeoutLine(CustomerSO customer)
+        {
+            switch (GuestSpeechPersona.Resolve(customer))
+            {
+                case GuestPersona.ElderlyWoman:
+                    return "Ой, батюшки, мой поезд уже объявляют! Не успела, милок — в другой раз загляну!";
+                case GuestPersona.ElderlyMan:
+                    return "Эх, объявляют мой состав, дружок! Пойду к вагону — в следующий раз посидим!";
+                case GuestPersona.Female:
+                    return "Ой, мой поезд уже объявляют! Простите, не успеваю — обязательно загляну снова!";
+                default:
+                    return "Ой, мой поезд уже объявляют! Простите, не успеваю — загляну в другой раз!";
+            }
+        }
+
         private static string FormatGenericReaction(SatisfactionTier tier, CustomerSO customer = null)
         {
+            GuestPersona persona = GuestSpeechPersona.Resolve(customer);
             switch (tier)
             {
                 case SatisfactionTier.Ideal:
-                    return "Вот это вкус! Точно то, что нужно этой ночью. Спасибо большое!";
+                    switch (persona)
+                    {
+                        case GuestPersona.ElderlyWoman:
+                            return "Ах, какая благодать, милок! Прямо на душе потеплело, дай тебе бог здоровья!";
+                        case GuestPersona.ElderlyMan:
+                            return "Вот это мастерство, дружок! Давно такого душевного напитка не пробовал, спасибо!";
+                        case GuestPersona.Female:
+                            return "Боже, какой аромат и вкус! Именно то, о чём я мечтала этой ночью, спасибо!";
+                        default:
+                            return "Вот это вкус! Точно то, что нужно этой ночью. Спасибо большое!";
+                    }
                 case SatisfactionTier.Good:
-                    return "Очень приятно и тепло, благодарю! Хорошей смены.";
+                    switch (persona)
+                    {
+                        case GuestPersona.ElderlyWoman:
+                            return "Спасибо, родной, хорошо согрел старушку! Доброй тебе смены.";
+                        case GuestPersona.ElderlyMan:
+                            return "Ладно сварено, голубчик, согрелся как следует. Хорошей тебе смены!";
+                        case GuestPersona.Female:
+                            return "Очень приятно и уютно, спасибо большое! Хорошей вам смены.";
+                        default:
+                            return "Очень приятно и тепло, благодарю! Хорошей смены.";
+                    }
                 default:
-                    return IsFeminineCustomer(customer)
-                        ? "Немного не то, что я ожидала, но всё равно спасибо за тепло."
-                        : "Немного не то, что я ожидал, но всё равно спасибо за тепло.";
+                    switch (persona)
+                    {
+                        case GuestPersona.ElderlyWoman:
+                            return "Немного не то я загадала, милый, но всё равно спасибо за доброту и тепло.";
+                        case GuestPersona.ElderlyMan:
+                            return "Чуть не то я ожидал, дружок, но за тепло в такую ночь всё равно благодарю.";
+                        case GuestPersona.Female:
+                            return "Немного не то, что я ожидала, но всё равно спасибо за тепло.";
+                        default:
+                            return "Немного не то, что я ожидал, но всё равно спасибо за тепло.";
+                    }
             }
         }
 

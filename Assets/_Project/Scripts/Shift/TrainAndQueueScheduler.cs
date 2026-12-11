@@ -347,7 +347,8 @@ namespace NightPlatform.Shift
                         patience,
                         availability,
                         allRecipes,
-                        rng);
+                        rng,
+                        storyCustomer);
 
                     storyTickets.Add(new ActiveGuestTicket
                     {
@@ -391,7 +392,8 @@ namespace NightPlatform.Shift
                             patience,
                             availability,
                             allRecipes,
-                            rng);
+                            rng,
+                            genericCustomer);
 
                         genericTickets.Add(new ActiveGuestTicket
                         {

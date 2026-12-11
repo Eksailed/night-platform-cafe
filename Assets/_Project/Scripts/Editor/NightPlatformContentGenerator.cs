@@ -1464,32 +1464,34 @@ namespace NightPlatform.Editor
             // --- Right Page A: Menu Table of Contents ---
             var menuPageRoot = new GameObject("MenuPageRoot", typeof(RectTransform), typeof(VerticalLayoutGroup));
             menuPageRoot.transform.SetParent(rightPage.transform, false);
-            StretchFull(menuPageRoot.GetComponent<RectTransform>(), 36f);
+            StretchFull(menuPageRoot.GetComponent<RectTransform>(), 32f);
             var mVlg = menuPageRoot.GetComponent<VerticalLayoutGroup>();
-            mVlg.spacing = 12f;
+            mVlg.spacing = 10f;
             mVlg.childAlignment = TextAnchor.UpperLeft;
             mVlg.childControlWidth = true;
-            mVlg.childControlHeight = false;
+            mVlg.childControlHeight = true;
             mVlg.childForceExpandWidth = true;
+            mVlg.childForceExpandHeight = false;
 
             var tocHeader = CreateText(menuPageRoot.transform, "TocHeader", "ОГЛАВЛЕНИЕ СМЕНЫ", 18, FontStyle.Bold, new Color(0.48f, 0.32f, 0.14f, 1f), TextAnchor.MiddleLeft);
-            SetLayoutHeight(tocHeader.gameObject, 32f);
+            SetLayoutHeight(tocHeader.gameObject, 30f);
 
-            var (continueBtn, continueLbl) = CreateJournalEntryButton(menuPageRoot.transform, "ContinueButton", "I.  Продолжить смену  →", 86f, 26, new Color(0.56f, 0.30f, 0.08f, 1f));
-            var (newGameBtn, _) = CreateJournalEntryButton(menuPageRoot.transform, "NewGameButton", "II.  Новая история  →", 86f, 25, ColInkSepia);
-            var (openSettingsBtn, _) = CreateJournalEntryButton(menuPageRoot.transform, "SettingsButton", "III.  Настройки и звук  ⚙", 82f, 24, ColInkWarm);
-            var (quitBtn, _) = CreateJournalEntryButton(menuPageRoot.transform, "QuitButton", "IV.  Закрыть журнал (Выход)  ✕", 74f, 21, new Color(0.46f, 0.24f, 0.20f, 1f));
+            var (continueBtn, continueLbl) = CreateJournalEntryButton(menuPageRoot.transform, "ContinueButton", "I.  Продолжить смену  →", 74f, 25, new Color(0.56f, 0.30f, 0.08f, 1f));
+            var (newGameBtn, _) = CreateJournalEntryButton(menuPageRoot.transform, "NewGameButton", "II.  Новая история  →", 74f, 24, ColInkSepia);
+            var (openSettingsBtn, _) = CreateJournalEntryButton(menuPageRoot.transform, "SettingsButton", "III.  Настройки и звук  ⚙", 70f, 23, ColInkWarm);
+            var (quitBtn, _) = CreateJournalEntryButton(menuPageRoot.transform, "QuitButton", "IV.  Закрыть журнал (Выход)  ✕", 66f, 21, new Color(0.46f, 0.24f, 0.20f, 1f));
 
             // --- Right Page B: In-Book Settings Page ---
             var settingsPageRoot = new GameObject("SettingsPageRoot", typeof(RectTransform), typeof(VerticalLayoutGroup));
             settingsPageRoot.transform.SetParent(rightPage.transform, false);
-            StretchFull(settingsPageRoot.GetComponent<RectTransform>(), 36f);
+            StretchFull(settingsPageRoot.GetComponent<RectTransform>(), 32f);
             var sVlg = settingsPageRoot.GetComponent<VerticalLayoutGroup>();
-            sVlg.spacing = 20f;
+            sVlg.spacing = 18f;
             sVlg.childAlignment = TextAnchor.UpperLeft;
             sVlg.childControlWidth = true;
-            sVlg.childControlHeight = false;
+            sVlg.childControlHeight = true;
             sVlg.childForceExpandWidth = true;
+            sVlg.childForceExpandHeight = false;
 
             var setTopRow = new GameObject("SettingsHeaderRow", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
             setTopRow.transform.SetParent(settingsPageRoot.transform, false);
@@ -1733,10 +1735,10 @@ namespace NightPlatform.Editor
             vinylDiscImg.rectTransform.offsetMin = Vector2.zero;
             vinylDiscImg.rectTransform.offsetMax = Vector2.zero;
 
-            // Countertop-Grounded Equipment Upgrade Props (Variant 1A: Clean Side-by-Side Layout — ZERO overlaps!)
-            var steamerImg = CreateDecorPropVisual(decorRoot.transform, "SteamerMk2Visual", GetProp("prop_steamer_mk2"), new Vector2(0.004f, 0.050f), new Vector2(0.064f, 0.235f));
-            var grinderImg = CreateDecorPropVisual(decorRoot.transform, "GrinderMk2Visual", GetProp("prop_grinder_mk2"), new Vector2(0.186f, 0.135f), new Vector2(0.250f, 0.315f));
-            var pastryCaseImg = CreateDecorPropVisual(decorRoot.transform, "PastryCaseVisual", GetProp("prop_pastry_case"), new Vector2(0.552f, 0.290f), new Vector2(0.636f, 0.405f));
+            // Countertop-Grounded Equipment Upgrade Props (V5 Variant A: Classic Barista Line — ZERO overlaps!)
+            var steamerImg = CreateDecorPropVisual(decorRoot.transform, "SteamerMk2Visual", GetProp("prop_steamer_mk2"), new Vector2(0.006f, 0.060f), new Vector2(0.088f, 0.275f));
+            var grinderImg = CreateDecorPropVisual(decorRoot.transform, "GrinderMk2Visual", GetProp("prop_grinder_mk2"), new Vector2(0.206f, 0.085f), new Vector2(0.278f, 0.305f));
+            var pastryCaseImg = CreateDecorPropVisual(decorRoot.transform, "PastryCaseVisual", GetProp("prop_pastry_case"), new Vector2(0.548f, 0.292f), new Vector2(0.642f, 0.435f));
 
             var fairyVisual = fairyImg.gameObject;
             var plantsVisual = plantsImg.gameObject;
@@ -2174,11 +2176,11 @@ namespace NightPlatform.Editor
             subTxt.rectTransform.offsetMin = Vector2.zero;
             subTxt.rectTransform.offsetMax = Vector2.zero;
 
-            // ====== RIGHT (0.56..0.995): VARIANT 2A COMPACT RAILWAY TICKET ABOVE SPICE RACK ======
+            // ====== RIGHT (0.56..0.995): COMPACT RAILWAY TICKET CLEANLY ABOVE SPICE RACK & PASTRY DOME ======
             var bubble = CreateImage(area.transform, "SpeechBubbleRoot", Color.white, GetBrass("ui_ticket_card"));
             bubble.type = Image.Type.Sliced;
-            bubble.rectTransform.anchorMin = new Vector2(0.56f, 0.19f);
-            bubble.rectTransform.anchorMax = new Vector2(0.995f, 0.86f);
+            bubble.rectTransform.anchorMin = new Vector2(0.56f, 0.23f);
+            bubble.rectTransform.anchorMax = new Vector2(0.995f, 0.88f);
             bubble.rectTransform.offsetMin = Vector2.zero;
             bubble.rectTransform.offsetMax = Vector2.zero;
             var advanceBtn = bubble.gameObject.AddComponent<Button>();
@@ -2323,12 +2325,12 @@ namespace NightPlatform.Editor
             panelRt.offsetMin = Vector2.zero;
             panelRt.offsetMax = Vector2.zero;
 
-            // ====== LEFT (0.056..0.345): VARIANT 1A SIDE-BY-SIDE ESPRESSO + GRINDER GAP + ANALOG GAUGE ======
+            // ====== LEFT (0.072..0.366): V5 VARIANT A CLASSIC BARISTA LINE (STEAMER -> ESPRESSO -> GRINDER -> GAUGE) ======
             var machineZone = new GameObject("EspressoMachineZone", typeof(RectTransform));
             machineZone.transform.SetParent(panel.transform, false);
             var mRt = machineZone.GetComponent<RectTransform>();
-            mRt.anchorMin = new Vector2(0.056f, 0.02f);
-            mRt.anchorMax = new Vector2(0.345f, 1.00f);
+            mRt.anchorMin = new Vector2(0.072f, 0.02f);
+            mRt.anchorMax = new Vector2(0.366f, 1.00f);
             mRt.offsetMin = Vector2.zero;
             mRt.offsetMax = Vector2.zero;
 
@@ -2339,8 +2341,8 @@ namespace NightPlatform.Editor
                 var espressoImg = CreateImage(machineZone.transform, "BrassEspressoMachine", Color.white, espressoSp);
                 espressoImg.raycastTarget = false;
                 espressoImg.preserveAspect = true;
-                espressoImg.rectTransform.anchorMin = new Vector2(0.00f, 0.07f);
-                espressoImg.rectTransform.anchorMax = new Vector2(0.43f, 0.96f);
+                espressoImg.rectTransform.anchorMin = new Vector2(0.00f, 0.09f);
+                espressoImg.rectTransform.anchorMax = new Vector2(0.455f, 0.94f);
                 espressoImg.rectTransform.offsetMin = Vector2.zero;
                 espressoImg.rectTransform.offsetMax = Vector2.zero;
                 espressoRect = espressoImg.rectTransform;
@@ -2350,8 +2352,8 @@ namespace NightPlatform.Editor
             var gaugeGo = new GameObject("AnalogBrewGauge", typeof(RectTransform), typeof(AnalogBrewGaugeView));
             gaugeGo.transform.SetParent(machineZone.transform, false);
             var gaugeRt = gaugeGo.GetComponent<RectTransform>();
-            gaugeRt.anchorMin = new Vector2(0.67f, 0.22f);
-            gaugeRt.anchorMax = new Vector2(0.995f, 0.80f);
+            gaugeRt.anchorMin = new Vector2(0.705f, 0.24f);
+            gaugeRt.anchorMax = new Vector2(0.995f, 0.78f);
             gaugeRt.offsetMin = Vector2.zero;
             gaugeRt.offsetMax = Vector2.zero;
 
@@ -2411,12 +2413,12 @@ namespace NightPlatform.Editor
             brewFill.fillAmount = 0f;
             brewBarBg.gameObject.SetActive(false);
 
-            // ====== CENTER (0.351..0.637): EMERALD "BREW" + PODSTAKANNIK MUG + EMERALD "SERVE" ======
+            // ====== CENTER (0.372..0.639): EMERALD "BREW" + PODSTAKANNIK MUG + EMERALD "SERVE" ======
             var centerZone = new GameObject("CenterCupZone", typeof(RectTransform));
             centerZone.transform.SetParent(panel.transform, false);
             var cRt = centerZone.GetComponent<RectTransform>();
-            cRt.anchorMin = new Vector2(0.351f, 0.02f);
-            cRt.anchorMax = new Vector2(0.637f, 1.00f);
+            cRt.anchorMin = new Vector2(0.372f, 0.02f);
+            cRt.anchorMax = new Vector2(0.639f, 1.00f);
             cRt.offsetMin = Vector2.zero;
             cRt.offsetMax = Vector2.zero;
 
@@ -2425,7 +2427,7 @@ namespace NightPlatform.Editor
             brewHoldGo.transform.SetParent(centerZone.transform, false);
             var bhRt = brewHoldGo.GetComponent<RectTransform>();
             bhRt.anchorMin = new Vector2(0.00f, 0.43f);
-            bhRt.anchorMax = new Vector2(0.335f, 0.75f);
+            bhRt.anchorMax = new Vector2(0.315f, 0.74f);
             bhRt.offsetMin = Vector2.zero;
             bhRt.offsetMax = Vector2.zero;
             var brewHoldBg = brewHoldGo.GetComponent<Image>();
@@ -2439,19 +2441,19 @@ namespace NightPlatform.Editor
             StretchFull(brewHoldLbl.rectTransform, 8f);
             var brewTrigger = brewHoldGo.GetComponent<HoldPointerTrigger>();
 
-            var (dumpBtn, _) = CreateEnamelButtonAnchored(centerZone.transform, "DumpButton", "Вылить", "ui_enamel_btn_crimson", new Vector2(0.00f, 0.14f), new Vector2(0.335f, 0.39f), 19);
+            var (dumpBtn, _) = CreateEnamelButtonAnchored(centerZone.transform, "DumpButton", "Вылить", "ui_enamel_btn_crimson", new Vector2(0.00f, 0.14f), new Vector2(0.315f, 0.39f), 19);
             dumpBtn.gameObject.AddComponent<TactileFeelAnimator>();
 
             // Right of Mug: Emerald-Green Enamel Brass "Подать" Button (cleanly below PastryCaseVisual!) + Copper Kettle & Ice below
-            var (serveBtn, _) = CreateEnamelButtonAnchored(centerZone.transform, "ServeButton", "Подать", "ui_enamel_btn_green", new Vector2(0.675f, 0.43f), new Vector2(1.00f, 0.74f), 24);
+            var (serveBtn, _) = CreateEnamelButtonAnchored(centerZone.transform, "ServeButton", "Подать", "ui_enamel_btn_green", new Vector2(0.680f, 0.43f), new Vector2(1.00f, 0.74f), 24);
             serveBtn.gameObject.AddComponent<TactileFeelAnimator>();
 
             // Dedicated Physical Copper Gooseneck Kettle Tap Button (replaces Hot Water inside Milk tab!)
             var kettleGo = new GameObject("HotWaterKettleButton", typeof(RectTransform), typeof(Image), typeof(Button), typeof(TactileFeelAnimator));
             kettleGo.transform.SetParent(centerZone.transform, false);
             var kRt = kettleGo.GetComponent<RectTransform>();
-            kRt.anchorMin = new Vector2(0.675f, 0.14f);
-            kRt.anchorMax = new Vector2(0.832f, 0.40f);
+            kRt.anchorMin = new Vector2(0.680f, 0.14f);
+            kRt.anchorMax = new Vector2(0.835f, 0.39f);
             kRt.offsetMin = Vector2.zero;
             kRt.offsetMax = Vector2.zero;
             var kettleBg = kettleGo.GetComponent<Image>();
@@ -2481,7 +2483,7 @@ namespace NightPlatform.Editor
             kettleLbl.rectTransform.offsetMin = Vector2.zero;
             kettleLbl.rectTransform.offsetMax = Vector2.zero;
 
-            var (iceBtn, iceLbl) = CreateEnamelButtonAnchored(centerZone.transform, "IceToggleButton", "❄ Лёд", "ui_brass_pill", new Vector2(0.842f, 0.14f), new Vector2(1.00f, 0.40f), 15);
+            var (iceBtn, iceLbl) = CreateEnamelButtonAnchored(centerZone.transform, "IceToggleButton", "❄ Лёд", "ui_brass_pill", new Vector2(0.845f, 0.14f), new Vector2(1.00f, 0.39f), 15);
             iceLbl.resizeTextForBestFit = true;
             iceLbl.resizeTextMinSize = 10;
             iceLbl.resizeTextMaxSize = 16;
@@ -2492,7 +2494,7 @@ namespace NightPlatform.Editor
             var mugRoot = new GameObject("MugVisualRoot", typeof(RectTransform));
             mugRoot.transform.SetParent(centerZone.transform, false);
             var mugRt = mugRoot.GetComponent<RectTransform>();
-            mugRt.anchorMin = new Vector2(0.345f, 0.20f);
+            mugRt.anchorMin = new Vector2(0.325f, 0.20f);
             mugRt.anchorMax = new Vector2(0.665f, 0.88f);
             mugRt.offsetMin = Vector2.zero;
             mugRt.offsetMax = Vector2.zero;
