@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Text;
 using NightPlatform.Data;
@@ -39,7 +40,14 @@ namespace NightPlatform.UI
         [SerializeField] private Image[] flavorBarFills;
         [SerializeField] private Text[] flavorValueTexts;
 
+        [Header("Cozy Animations (Optional)")]
+        [SerializeField] private ModalTransitionAnimator modalAnimator;
+
         private const int FlavorDimensionCount = 5;
+        private const float PageTurnDurationSeconds = 0.20f;
+        private const float PageTurnStartAlpha = 0.35f;
+        private const float PageTurnSlideOffsetX = 12f;
+        private const float FlavorBarAnimDurationSeconds = 0.32f;
 
         private static readonly Color SilhouetteTint = new Color(0.18f, 0.14f, 0.12f, 0.72f);
         private static readonly Color SelectedParchmentTint = new Color(0.95f, 0.80f, 0.50f, 1f);
@@ -73,12 +81,21 @@ namespace NightPlatform.UI
         private readonly List<RecipeSO> _cachedRecipes = new List<RecipeSO>();
         private readonly List<RowHandle> _activeRowHandles = new List<RowHandle>();
         private readonly int[] _flavorScratch = new int[FlavorDimensionCount];
+        private readonly float[] _flavorStartFills = new float[FlavorDimensionCount];
+        private readonly float[] _flavorTargetFills = new float[FlavorDimensionCount];
 
         private RecipeBookService _cachedRecipeBook;
         private RecipeCategoryFilter _activeFilter = RecipeCategoryFilter.All;
         private RecipeSO _selectedRecipe;
         private Font _cachedFont;
         private bool _initialized;
+
+        private CanvasGroup _detailPageCanvasGroup;
+        private RectTransform _detailPageRect;
+        private Vector2 _detailPageRestPos;
+        private bool _hasDetailPageRestPos;
+        private Coroutine _pageTurnCoroutine;
+        private Coroutine _flavorBarsCoroutine;
 
         private Color[] _defaultFlavorBarColors;
         private Color[] _defaultFlavorTextColors;
@@ -95,12 +112,26 @@ namespace NightPlatform.UI
             EnsureInitialized();
         }
 
+        private void OnDisable()
+        {
+            StopDetailAnimations();
+            RestoreDetailPageRestPose();
+        }
+
         public void Open(IReadOnlyList<RecipeSO> allRecipes, RecipeBookService recipeBook)
         {
+            ModalTransitionAnimator animator = ResolveModalAnimator();
+
             if (overlayRoot != null)
                 overlayRoot.SetActive(true);
 
+            if (animator != null)
+                animator.PlayOpen();
+
             EnsureInitialized();
+            StopDetailAnimations();
+            RestoreDetailPageRestPose();
+            ResetFlavorBarsImmediate();
 
             _cachedRecipeBook = recipeBook;
             _cachedRecipes.Clear();
@@ -144,6 +175,9 @@ namespace NightPlatform.UI
 
         public void Close()
         {
+            StopDetailAnimations();
+            RestoreDetailPageRestPose();
+
             if (overlayRoot != null)
                 overlayRoot.SetActive(false);
         }
@@ -158,6 +192,7 @@ namespace NightPlatform.UI
             if (closeButton != null)
             {
                 closeButton.onClick.AddListener(() => OnCloseClicked?.Invoke());
+                EnsureTactileFeel(closeButton);
                 if (actionButtonSprite != null && closeButton.image != null)
                 {
                     closeButton.image.sprite = actionButtonSprite;
@@ -171,12 +206,15 @@ namespace NightPlatform.UI
             WireCategoryTab(tabIcedButton, RecipeCategoryFilter.Iced);
             WireCategoryTab(tabSignatureButton, RecipeCategoryFilter.Signature);
 
+            CacheDetailPageVisuals();
             CacheFlavorDefaults();
         }
 
         private void WireCategoryTab(Button button, RecipeCategoryFilter filter)
         {
             if (button == null) return;
+
+            EnsureTactileFeel(button);
 
             Text label = button.GetComponentInChildren<Text>(true);
             if (label != null && !_defaultTabLabelColors.ContainsKey(button))
@@ -403,11 +441,15 @@ namespace NightPlatform.UI
 
         private void SelectRecipe(RecipeSO recipe)
         {
+            bool changed = _selectedRecipe != recipe;
             _selectedRecipe = recipe;
             RefreshRowSelectionVisuals();
 
             bool discovered = recipe != null && IsRecipeDiscovered(recipe);
             PopulateDetailPage(recipe, discovered);
+
+            if (changed && detailPageRoot != null)
+                PlayDetailPageTurn();
         }
 
         private void RefreshRowSelectionVisuals()
@@ -725,9 +767,17 @@ namespace NightPlatform.UI
 
             float maxVal = FlavorProfile.MaxValue;
 
+            if (_flavorBarsCoroutine != null)
+            {
+                StopCoroutine(_flavorBarsCoroutine);
+                _flavorBarsCoroutine = null;
+            }
+
             if (flavorBarFills != null)
             {
                 int barCount = Mathf.Min(FlavorDimensionCount, flavorBarFills.Length);
+                bool canAnimate = isActiveAndEnabled && overlayRoot != null && overlayRoot.activeInHierarchy;
+
                 for (int i = 0; i < barCount; i++)
                 {
                     Image bar = flavorBarFills[i];
@@ -741,13 +791,22 @@ namespace NightPlatform.UI
                     bar.fillOrigin = (int)Image.OriginHorizontal.Left;
 
                     int clamped = Mathf.Clamp(_flavorScratch[i], FlavorProfile.MinValue, FlavorProfile.MaxValue);
-                    bar.fillAmount = dimmed ? 0f : clamped / maxVal;
+                    float targetFill = dimmed ? 0f : clamped / maxVal;
+
+                    _flavorStartFills[i] = bar.fillAmount;
+                    _flavorTargetFills[i] = targetFill;
+
+                    if (!canAnimate)
+                        bar.fillAmount = targetFill;
 
                     Color baseColor = (_defaultFlavorBarColors != null && i < _defaultFlavorBarColors.Length)
                         ? _defaultFlavorBarColors[i]
                         : bar.color;
                     bar.color = dimmed ? Color.Lerp(baseColor, DimmedBarTarget, 0.65f) : baseColor;
                 }
+
+                if (canAnimate && barCount > 0)
+                    _flavorBarsCoroutine = StartCoroutine(AnimateFlavorBars(barCount));
             }
 
             if (flavorValueTexts != null)
@@ -769,6 +828,171 @@ namespace NightPlatform.UI
                         : baseColor;
                 }
             }
+        }
+
+        private ModalTransitionAnimator ResolveModalAnimator()
+        {
+            if (modalAnimator == null && overlayRoot != null)
+            {
+                modalAnimator = overlayRoot.GetComponent<ModalTransitionAnimator>();
+                if (modalAnimator == null)
+                    modalAnimator = overlayRoot.GetComponentInChildren<ModalTransitionAnimator>(true);
+                if (modalAnimator == null)
+                {
+                    modalAnimator = overlayRoot.AddComponent<ModalTransitionAnimator>();
+                    modalAnimator.Configure(ModalAnimStyle.OpenBookCover);
+                }
+            }
+
+            return modalAnimator;
+        }
+
+        private void CacheDetailPageVisuals()
+        {
+            if (detailPageRoot == null)
+                return;
+
+            if (_detailPageRect == null)
+                _detailPageRect = detailPageRoot.GetComponent<RectTransform>();
+
+            if (_detailPageRect != null && !_hasDetailPageRestPos)
+            {
+                _detailPageRestPos = _detailPageRect.anchoredPosition;
+                _hasDetailPageRestPos = true;
+            }
+
+            if (_detailPageCanvasGroup == null)
+            {
+                _detailPageCanvasGroup = detailPageRoot.GetComponent<CanvasGroup>();
+                if (_detailPageCanvasGroup == null)
+                    _detailPageCanvasGroup = detailPageRoot.AddComponent<CanvasGroup>();
+            }
+        }
+
+        private void PlayDetailPageTurn()
+        {
+            CacheDetailPageVisuals();
+
+            if (_pageTurnCoroutine != null)
+            {
+                StopCoroutine(_pageTurnCoroutine);
+                _pageTurnCoroutine = null;
+            }
+
+            if (!isActiveAndEnabled || detailPageRoot == null || !detailPageRoot.activeInHierarchy)
+            {
+                RestoreDetailPageRestPose();
+                return;
+            }
+
+            _pageTurnCoroutine = StartCoroutine(AnimateDetailPageTurn());
+        }
+
+        private IEnumerator AnimateDetailPageTurn()
+        {
+            Vector2 startPos = _detailPageRestPos + new Vector2(PageTurnSlideOffsetX, 0f);
+            if (_detailPageCanvasGroup != null)
+                _detailPageCanvasGroup.alpha = PageTurnStartAlpha;
+            if (_detailPageRect != null && _hasDetailPageRestPos)
+                _detailPageRect.anchoredPosition = startPos;
+
+            float elapsed = 0f;
+            while (elapsed < PageTurnDurationSeconds)
+            {
+                yield return null;
+                elapsed += Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+                float t = Mathf.Clamp01(elapsed / PageTurnDurationSeconds);
+                float ease = EaseOutCubic(t);
+
+                if (_detailPageCanvasGroup != null)
+                    _detailPageCanvasGroup.alpha = Mathf.Lerp(PageTurnStartAlpha, 1f, ease);
+                if (_detailPageRect != null && _hasDetailPageRestPos)
+                    _detailPageRect.anchoredPosition = Vector2.LerpUnclamped(startPos, _detailPageRestPos, ease);
+            }
+
+            RestoreDetailPageRestPose();
+            _pageTurnCoroutine = null;
+        }
+
+        private IEnumerator AnimateFlavorBars(int barCount)
+        {
+            float elapsed = 0f;
+            while (elapsed < FlavorBarAnimDurationSeconds)
+            {
+                yield return null;
+                elapsed += Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+                float t = Mathf.Clamp01(elapsed / FlavorBarAnimDurationSeconds);
+                float ease = EaseOutCubic(t);
+
+                for (int i = 0; i < barCount; i++)
+                {
+                    Image bar = flavorBarFills[i];
+                    if (bar != null)
+                        bar.fillAmount = Mathf.Lerp(_flavorStartFills[i], _flavorTargetFills[i], ease);
+                }
+            }
+
+            for (int i = 0; i < barCount; i++)
+            {
+                Image bar = flavorBarFills[i];
+                if (bar != null)
+                    bar.fillAmount = _flavorTargetFills[i];
+            }
+
+            _flavorBarsCoroutine = null;
+        }
+
+        private void ResetFlavorBarsImmediate()
+        {
+            if (flavorBarFills == null)
+                return;
+
+            int barCount = Mathf.Min(FlavorDimensionCount, flavorBarFills.Length);
+            for (int i = 0; i < barCount; i++)
+            {
+                if (flavorBarFills[i] != null)
+                    flavorBarFills[i].fillAmount = 0f;
+                _flavorStartFills[i] = 0f;
+                _flavorTargetFills[i] = 0f;
+            }
+        }
+
+        private void StopDetailAnimations()
+        {
+            if (_pageTurnCoroutine != null)
+            {
+                StopCoroutine(_pageTurnCoroutine);
+                _pageTurnCoroutine = null;
+            }
+
+            if (_flavorBarsCoroutine != null)
+            {
+                StopCoroutine(_flavorBarsCoroutine);
+                _flavorBarsCoroutine = null;
+            }
+        }
+
+        private void RestoreDetailPageRestPose()
+        {
+            if (_detailPageRect != null && _hasDetailPageRestPos)
+                _detailPageRect.anchoredPosition = _detailPageRestPos;
+            if (_detailPageCanvasGroup != null)
+                _detailPageCanvasGroup.alpha = 1f;
+        }
+
+        private static float EaseOutCubic(float t)
+        {
+            float inv = 1f - t;
+            return 1f - (inv * inv * inv);
+        }
+
+        private static void EnsureTactileFeel(Component target)
+        {
+            if (target == null)
+                return;
+
+            if (target.GetComponent<TactileFeelAnimator>() == null)
+                target.gameObject.AddComponent<TactileFeelAnimator>();
         }
 
         private bool IsRecipeDiscovered(RecipeSO recipe)

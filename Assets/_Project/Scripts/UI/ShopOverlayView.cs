@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using NightPlatform.Data;
 using NightPlatform.Economy;
@@ -45,6 +46,13 @@ namespace NightPlatform.UI
         [SerializeField] private bool useTwoColumnCardGrid = false;
         [SerializeField] private Sprite ownedBadgeSprite;
 
+        [Header("Cozy Animations (Optional)")]
+        [SerializeField] private ModalTransitionAnimator modalAnimator;
+
+        private const float CardStaggerStepSeconds = 0.025f;
+        private const float CardStaggerMaxDelaySeconds = 0.18f;
+        private const float CardFadeDurationSeconds = 0.16f;
+
         // Variant A / B Palette: Oak Clipboard, Parchment Supply Invoice & Brushed Brass Tabs
         private static readonly Color ActiveTabBrassColor = new Color(0.851f, 0.643f, 0.294f, 1f);     // #D9A44B
         private static readonly Color ActiveTabSepiaTextColor = new Color(0.16f, 0.10f, 0.06f, 1f);    // Dark Sepia
@@ -73,6 +81,13 @@ namespace NightPlatform.UI
         private int _lastBalance;
         private IReadOnlyList<UpgradeSO> _lastPurchasableUpgrades;
         private ShopService _lastShopService;
+
+        private string _lastPurchasedUpgradeId;
+        private bool _hasOwnedSnapshot;
+        private readonly HashSet<string> _knownOwnedIds = new HashSet<string>(StringComparer.Ordinal);
+        private readonly HashSet<string> _newlyOwnedIds = new HashSet<string>(StringComparer.Ordinal);
+        private readonly List<CanvasGroup> _staggerCardGroups = new List<CanvasGroup>();
+        private Coroutine _cardStaggerCoroutine;
 
         public bool IsOpen => overlayRoot != null && overlayRoot.activeSelf;
 
@@ -107,7 +122,19 @@ namespace NightPlatform.UI
             if (tabDecorButton != null)
                 tabDecorButton.onClick.AddListener(() => SelectCategoryFilter(ShopCategoryFilter.Decor));
 
+            EnsureTactileFeel(tabAllButton);
+            EnsureTactileFeel(tabIngredientsButton);
+            EnsureTactileFeel(tabEquipmentButton);
+            EnsureTactileFeel(tabDecorButton);
+            EnsureTactileFeel(startShiftButton);
+            EnsureTactileFeel(closeButton);
+
             ApplyTabVisuals();
+        }
+
+        private void OnDisable()
+        {
+            StopCardStagger();
         }
 
         public void Open(
@@ -119,8 +146,13 @@ namespace NightPlatform.UI
             ShopService shopService,
             bool simplifiedBrewing)
         {
+            ModalTransitionAnimator animator = ResolveModalAnimator();
+
             if (overlayRoot != null)
                 overlayRoot.SetActive(true);
+
+            if (animator != null)
+                animator.PlayOpen();
 
             if (titleText != null)
                 titleText.text = isPrepMode ? $"Подготовка к смене · {nightHeader}" : "Магазин кофейни";
@@ -142,27 +174,50 @@ namespace NightPlatform.UI
                 _suppressToggleCallback = false;
             }
 
+            _lastPurchasedUpgradeId = null;
+            _hasOwnedSnapshot = false;
+            _knownOwnedIds.Clear();
+            _newlyOwnedIds.Clear();
+
             _activeFilter = ShopCategoryFilter.All;
             ApplyTabVisuals();
-            Refresh(balance, purchasableUpgrades, shopService);
+            RefreshInternal(balance, purchasableUpgrades, shopService, animateCardStagger: true);
             ResetScrollToTop();
         }
 
         public void Refresh(int balance, IReadOnlyList<UpgradeSO> purchasableUpgrades, ShopService shopService)
         {
+            RefreshInternal(balance, purchasableUpgrades, shopService, animateCardStagger: !_hasOwnedSnapshot);
+        }
+
+        private void RefreshInternal(
+            int balance,
+            IReadOnlyList<UpgradeSO> purchasableUpgrades,
+            ShopService shopService,
+            bool animateCardStagger)
+        {
             _lastBalance = balance;
             _lastPurchasableUpgrades = purchasableUpgrades;
             _lastShopService = shopService;
+
+            UpdateOwnedTransitionSnapshot(purchasableUpgrades, shopService);
 
             if (walletText != null)
                 walletText.text = $"Касса: ₽ {balance:N0}".Replace(',', ' ');
 
             ApplyTabVisuals();
-            RebuildFilteredList();
+            RebuildFilteredList(animateCardStagger && _newlyOwnedIds.Count == 0);
+
+            _lastPurchasedUpgradeId = null;
+            _newlyOwnedIds.Clear();
         }
 
         public void Close()
         {
+            StopCardStagger();
+            _lastPurchasedUpgradeId = null;
+            _newlyOwnedIds.Clear();
+
             if (overlayRoot != null)
                 overlayRoot.SetActive(false);
         }
@@ -170,8 +225,10 @@ namespace NightPlatform.UI
         private void SelectCategoryFilter(ShopCategoryFilter filter)
         {
             _activeFilter = filter;
+            _lastPurchasedUpgradeId = null;
+            _newlyOwnedIds.Clear();
             ApplyTabVisuals();
-            RebuildFilteredList();
+            RebuildFilteredList(animateCardStagger: true);
             ResetScrollToTop();
         }
 
@@ -208,8 +265,11 @@ namespace NightPlatform.UI
             }
         }
 
-        private void RebuildFilteredList()
+        private void RebuildFilteredList(bool animateCardStagger)
         {
+            StopCardStagger();
+            _staggerCardGroups.Clear();
+
             if (itemsContainer == null)
                 return;
 
@@ -228,17 +288,45 @@ namespace NightPlatform.UI
 
                 bool owned = _lastShopService != null && _lastShopService.IsUpgradeOwned(upgrade.id);
                 bool canAfford = !owned && _lastBalance >= upgrade.cost;
+                bool animateStamp = owned && _newlyOwnedIds.Contains(upgrade.id);
 
-                if (useTwoColumnCardGrid)
-                    CreateUpgradeCard(upgrade, owned, canAfford);
-                else
-                    CreateUpgradeRow(upgrade, owned, canAfford);
+                GameObject cardGo = useTwoColumnCardGrid
+                    ? CreateUpgradeCard(upgrade, owned, canAfford, animateStamp)
+                    : CreateUpgradeRow(upgrade, owned, canAfford, animateStamp);
+
+                if (animateCardStagger && cardGo != null)
+                {
+                    CanvasGroup cg = cardGo.GetComponent<CanvasGroup>();
+                    if (cg == null)
+                        cg = cardGo.AddComponent<CanvasGroup>();
+                    cg.alpha = 0f;
+                    _staggerCardGroups.Add(cg);
+                }
 
                 shownCount++;
             }
 
             if (shownCount == 0)
+            {
                 CreateEmptyStateMessage();
+                return;
+            }
+
+            if (animateCardStagger && _staggerCardGroups.Count > 0)
+            {
+                if (isActiveAndEnabled && overlayRoot != null && overlayRoot.activeInHierarchy)
+                {
+                    _cardStaggerCoroutine = StartCoroutine(AnimateCardStaggerFade());
+                }
+                else
+                {
+                    for (int i = 0; i < _staggerCardGroups.Count; i++)
+                    {
+                        if (_staggerCardGroups[i] != null)
+                            _staggerCardGroups[i].alpha = 1f;
+                    }
+                }
+            }
         }
 
         private void ResetScrollToTop()
@@ -251,7 +339,7 @@ namespace NightPlatform.UI
                 scrollRect.verticalNormalizedPosition = 1f;
         }
 
-        private void CreateUpgradeCard(UpgradeSO upgrade, bool owned, bool canAfford)
+        private GameObject CreateUpgradeCard(UpgradeSO upgrade, bool owned, bool canAfford, bool animateStamp)
         {
             var card = new GameObject($"ShopCard_{upgrade.id}", typeof(RectTransform), typeof(Image), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
             card.transform.SetParent(itemsContainer, false);
@@ -289,7 +377,7 @@ namespace NightPlatform.UI
             leftVlg.childForceExpandWidth = false;
             leftVlg.childForceExpandHeight = false;
 
-            BuildUpgradeIconSlot(leftCol.transform, upgrade, 74f, 68f, owned, useParchmentCard, font);
+            RectTransform ownedBadgeRt = BuildUpgradeIconSlot(leftCol.transform, upgrade, 74f, 68f, owned, useParchmentCard, font);
 
             // Right column: top-right title + description + bonus pill, bottom-right emerald stamp button
             var bodyGo = new GameObject("Body", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(LayoutElement));
@@ -396,7 +484,7 @@ namespace NightPlatform.UI
                 : new Color(0.68f, 0.62f, 0.54f, 0.90f);
             catText.text = FormatCategory(upgrade.type);
 
-            CreateActionStampButton(
+            RectTransform buyButtonRt = CreateActionStampButton(
                 bottomRow.transform,
                 upgrade,
                 owned,
@@ -407,9 +495,14 @@ namespace NightPlatform.UI
                 preferredWidth: 204f,
                 minHeight: 46f,
                 fontSize: 19);
+
+            if (animateStamp)
+                TriggerOwnedStampDrop(ownedBadgeRt, buyButtonRt);
+
+            return card;
         }
 
-        private void CreateUpgradeRow(UpgradeSO upgrade, bool owned, bool canAfford)
+        private GameObject CreateUpgradeRow(UpgradeSO upgrade, bool owned, bool canAfford, bool animateStamp)
         {
             var row = new GameObject($"ShopRow_{upgrade.id}", typeof(RectTransform), typeof(Image), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
             row.transform.SetParent(itemsContainer, false);
@@ -447,7 +540,7 @@ namespace NightPlatform.UI
             iconColVlg.childForceExpandWidth = false;
             iconColVlg.childForceExpandHeight = false;
 
-            BuildUpgradeIconSlot(iconCol.transform, upgrade, 72f, 66f, owned, useParchmentCard, font);
+            RectTransform ownedBadgeRt = BuildUpgradeIconSlot(iconCol.transform, upgrade, 72f, 66f, owned, useParchmentCard, font);
 
             // Info column
             var infoGo = new GameObject("Info", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(LayoutElement));
@@ -501,7 +594,7 @@ namespace NightPlatform.UI
                 : BuildDescription(upgrade);
 
             // Buy Button (>= 90px touch friendly)
-            CreateActionStampButton(
+            RectTransform buyButtonRt = CreateActionStampButton(
                 row.transform,
                 upgrade,
                 owned,
@@ -512,9 +605,14 @@ namespace NightPlatform.UI
                 preferredWidth: 240f,
                 minHeight: 88f,
                 fontSize: 22);
+
+            if (animateStamp)
+                TriggerOwnedStampDrop(ownedBadgeRt, buyButtonRt);
+
+            return row;
         }
 
-        private void BuildUpgradeIconSlot(
+        private RectTransform BuildUpgradeIconSlot(
             Transform parent,
             UpgradeSO upgrade,
             float slotSize,
@@ -592,6 +690,7 @@ namespace NightPlatform.UI
                 monogramText.text = GetCategoryMonogram(upgrade.type);
             }
 
+            RectTransform ownedBadgeRt = null;
             if (owned && ownedBadgeSprite != null)
             {
                 var badgeGo = new GameObject("OwnedBadge", typeof(RectTransform), typeof(Image));
@@ -608,7 +707,11 @@ namespace NightPlatform.UI
                 badgeImg.preserveAspect = true;
                 badgeImg.color = Color.white;
                 badgeImg.raycastTarget = false;
+
+                ownedBadgeRt = badgeRt;
             }
+
+            return ownedBadgeRt;
         }
 
         private void BuildBonusPill(Transform parent, string bonusText, bool useParchmentCard, Font font, int fontSize)
@@ -647,7 +750,7 @@ namespace NightPlatform.UI
             text.text = bonusText;
         }
 
-        private void CreateActionStampButton(
+        private RectTransform CreateActionStampButton(
             Transform parent,
             UpgradeSO upgrade,
             bool owned,
@@ -732,8 +835,17 @@ namespace NightPlatform.UI
             btn.colors = colors;
 
             btn.interactable = canAfford;
+            if (!owned)
+                EnsureTactileFeel(btn);
+
             UpgradeSO captured = upgrade;
-            btn.onClick.AddListener(() => OnPurchaseRequested?.Invoke(captured));
+            btn.onClick.AddListener(() =>
+            {
+                _lastPurchasedUpgradeId = captured != null ? captured.id : null;
+                OnPurchaseRequested?.Invoke(captured);
+            });
+
+            return btnGo.GetComponent<RectTransform>();
         }
 
         private void CreateEmptyStateMessage()
@@ -777,6 +889,130 @@ namespace NightPlatform.UI
             if (_cachedFont == null)
                 _cachedFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             return _cachedFont;
+        }
+
+        private ModalTransitionAnimator ResolveModalAnimator()
+        {
+            if (modalAnimator == null && overlayRoot != null)
+            {
+                modalAnimator = overlayRoot.GetComponent<ModalTransitionAnimator>();
+                if (modalAnimator == null)
+                    modalAnimator = overlayRoot.GetComponentInChildren<ModalTransitionAnimator>(true);
+                if (modalAnimator == null)
+                {
+                    modalAnimator = overlayRoot.AddComponent<ModalTransitionAnimator>();
+                    modalAnimator.Configure(ModalAnimStyle.SlideUpClipboard);
+                }
+            }
+
+            return modalAnimator;
+        }
+
+        private void UpdateOwnedTransitionSnapshot(IReadOnlyList<UpgradeSO> purchasableUpgrades, ShopService shopService)
+        {
+            _newlyOwnedIds.Clear();
+
+            if (purchasableUpgrades == null || shopService == null)
+            {
+                _knownOwnedIds.Clear();
+                _hasOwnedSnapshot = true;
+                return;
+            }
+
+            for (int i = 0; i < purchasableUpgrades.Count; i++)
+            {
+                UpgradeSO upgrade = purchasableUpgrades[i];
+                if (upgrade == null || string.IsNullOrEmpty(upgrade.id))
+                    continue;
+
+                if (!shopService.IsUpgradeOwned(upgrade.id))
+                    continue;
+
+                bool matchesLastClicked = !string.IsNullOrEmpty(_lastPurchasedUpgradeId)
+                    && string.Equals(upgrade.id, _lastPurchasedUpgradeId, StringComparison.Ordinal);
+                bool becameOwnedSinceLastRefresh = _hasOwnedSnapshot && !_knownOwnedIds.Contains(upgrade.id);
+
+                if (matchesLastClicked || becameOwnedSinceLastRefresh)
+                    _newlyOwnedIds.Add(upgrade.id);
+            }
+
+            _knownOwnedIds.Clear();
+            for (int i = 0; i < purchasableUpgrades.Count; i++)
+            {
+                UpgradeSO upgrade = purchasableUpgrades[i];
+                if (upgrade != null && !string.IsNullOrEmpty(upgrade.id) && shopService.IsUpgradeOwned(upgrade.id))
+                    _knownOwnedIds.Add(upgrade.id);
+            }
+
+            _hasOwnedSnapshot = true;
+        }
+
+        private void TriggerOwnedStampDrop(RectTransform ownedBadgeRt, RectTransform buyButtonRt)
+        {
+            if (!isActiveAndEnabled)
+                return;
+
+            RectTransform stampTarget = ownedBadgeRt != null ? ownedBadgeRt : buyButtonRt;
+            if (stampTarget != null)
+                StartCoroutine(ModalTransitionAnimator.AnimateStampDrop(stampTarget));
+        }
+
+        private void StopCardStagger()
+        {
+            if (_cardStaggerCoroutine != null)
+            {
+                StopCoroutine(_cardStaggerCoroutine);
+                _cardStaggerCoroutine = null;
+            }
+        }
+
+        private IEnumerator AnimateCardStaggerFade()
+        {
+            int count = _staggerCardGroups.Count;
+            if (count == 0)
+            {
+                _cardStaggerCoroutine = null;
+                yield break;
+            }
+
+            float maxDelay = Mathf.Min((count - 1) * CardStaggerStepSeconds, CardStaggerMaxDelaySeconds);
+            float totalDuration = maxDelay + CardFadeDurationSeconds;
+            float elapsed = 0f;
+
+            while (elapsed < totalDuration)
+            {
+                yield return null;
+                elapsed += Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+
+                for (int i = 0; i < _staggerCardGroups.Count; i++)
+                {
+                    CanvasGroup cg = _staggerCardGroups[i];
+                    if (cg == null)
+                        continue;
+
+                    float delay = Mathf.Min(i * CardStaggerStepSeconds, CardStaggerMaxDelaySeconds);
+                    float localT = Mathf.Clamp01((elapsed - delay) / CardFadeDurationSeconds);
+                    float inv = 1f - localT;
+                    cg.alpha = 1f - (inv * inv * inv);
+                }
+            }
+
+            for (int i = 0; i < _staggerCardGroups.Count; i++)
+            {
+                if (_staggerCardGroups[i] != null)
+                    _staggerCardGroups[i].alpha = 1f;
+            }
+
+            _cardStaggerCoroutine = null;
+        }
+
+        private static void EnsureTactileFeel(Component target)
+        {
+            if (target == null)
+                return;
+
+            if (target.GetComponent<TactileFeelAnimator>() == null)
+                target.gameObject.AddComponent<TactileFeelAnimator>();
         }
 
         private static bool MatchesFilter(UpgradeSO upgrade, ShopCategoryFilter filter)
