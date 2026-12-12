@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 using NightPlatform.Data;
 using NightPlatform.Shift;
 using UnityEngine;
@@ -120,6 +121,11 @@ namespace NightPlatform.UI
         [SerializeField] private Text orderHintText;
         [SerializeField] private GameObject tapToContinueHint;
         [SerializeField] private Button dialogueAdvanceButton;
+
+        [Header("Company / Combo Order Progress (Optional)")]
+        [SerializeField] private GameObject groupOrderStripRoot;
+        [SerializeField] private Text groupOrderBadgeText;
+        [SerializeField] private Text groupOrderProgressText;
 
         [Header("Idle Banner")]
         [SerializeField] private GameObject idleBannerRoot;
@@ -334,6 +340,9 @@ namespace NightPlatform.UI
             ClearReactionSparkles();
 
             if (speechBubbleRoot != null) speechBubbleRoot.SetActive(false);
+            if (groupOrderStripRoot != null) groupOrderStripRoot.SetActive(false);
+            if (groupOrderBadgeText != null) groupOrderBadgeText.text = string.Empty;
+            if (groupOrderProgressText != null) groupOrderProgressText.text = string.Empty;
             if (patienceBarRoot != null) patienceBarRoot.SetActive(false);
             if (relaxedEmblemRoot != null) relaxedEmblemRoot.SetActive(false);
             if (idleBannerRoot != null) idleBannerRoot.SetActive(true);
@@ -555,6 +564,75 @@ namespace NightPlatform.UI
             bool showTapToContinue)
         {
             UpdateDialogueLineInternal(line, mood, customer, hintSummary, showTapToContinue, false);
+        }
+
+        public void UpdateGroupOrderProgress(OrderSpec order, int completedCount)
+        {
+            if (order == null || !order.IsGroupOrder)
+            {
+                if (groupOrderStripRoot != null)
+                    groupOrderStripRoot.SetActive(false);
+                if (groupOrderBadgeText != null)
+                    groupOrderBadgeText.text = string.Empty;
+                if (groupOrderProgressText != null)
+                    groupOrderProgressText.text = string.Empty;
+                return;
+            }
+
+            int total = order.TotalItemCount;
+            int clampedCompleted = Mathf.Clamp(completedCount, 0, total);
+            string badge = $"КОМБО ×{total}";
+            string progress = FormatGroupOrderProgress(order, total, clampedCompleted);
+
+            if (groupOrderStripRoot != null)
+            {
+                groupOrderStripRoot.SetActive(true);
+                if (groupOrderBadgeText != null)
+                    groupOrderBadgeText.text = badge;
+                if (groupOrderProgressText != null)
+                    groupOrderProgressText.text = progress;
+            }
+            else
+            {
+                if (groupOrderBadgeText != null)
+                    groupOrderBadgeText.text = badge;
+                if (groupOrderProgressText != null)
+                    groupOrderProgressText.text = progress;
+
+                if (orderHintText != null)
+                {
+                    orderHintText.gameObject.SetActive(true);
+                    orderHintText.text = $"{badge}: {progress}";
+                }
+            }
+        }
+
+        private static string FormatGroupOrderProgress(OrderSpec order, int total, int completedCount)
+        {
+            var sb = new StringBuilder(total * 24);
+            for (int i = 0; i < total; i++)
+            {
+                if (i > 0)
+                    sb.Append("   ");
+
+                string glyph = i < completedCount ? "✓" : (i == completedCount ? "▸" : "○");
+                OrderSpec item = order.GetItemAt(i);
+                string label;
+                if (item != null && !string.IsNullOrEmpty(item.hintSummary))
+                    label = item.hintSummary;
+                else if (item != null && item.targetRecipe != null && !string.IsNullOrEmpty(item.targetRecipe.displayName))
+                    label = item.targetRecipe.displayName;
+                else
+                    label = "Напиток";
+
+                sb.Append(glyph);
+                sb.Append(' ');
+                sb.Append(i + 1);
+                sb.Append(". ");
+                sb.Append(label);
+            }
+
+            return sb.ToString();
         }
 
         private void UpdateDialogueLineInternal(

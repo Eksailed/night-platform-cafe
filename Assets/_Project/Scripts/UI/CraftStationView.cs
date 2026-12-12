@@ -68,6 +68,27 @@ namespace NightPlatform.UI
         [SerializeField] private Sprite brassNameplateSprite;
         [SerializeField] private bool usePhysicalJarTiles = false;
 
+        [Header("Grind Coarseness Dial (Optional)")]
+        [SerializeField] private Button grindCoarseButton;
+        [SerializeField] private Button grindMediumButton;
+        [SerializeField] private Button grindFineButton;
+        [SerializeField] private Text grindEffectText;
+
+        [Header("Latte Art Button (Optional)")]
+        [SerializeField] private Button latteArtButton;
+        [SerializeField] private Text latteArtButtonLabel;
+
+        private sealed class SpawnedIngredientTile
+        {
+            public IngredientSO Ingredient;
+            public Button Button;
+            public Image IconImage;
+            public GameObject StockBadgeRoot;
+            public Image StockBadgeBackground;
+            public Text StockBadgeText;
+            public bool IsOutOfStock;
+        }
+
         private static readonly Color ActiveTabBrassColor = new Color(0.902f, 0.702f, 0.306f, 1f);  // #E6B34E
         private static readonly Color InactiveTabWoodColor = new Color(0.243f, 0.157f, 0.102f, 1f); // #3E281A
         private static readonly Color ActiveTabTextColor = new Color(0.141f, 0.082f, 0.039f, 1f);   // #24150A
@@ -82,11 +103,26 @@ namespace NightPlatform.UI
         private static readonly Color KettleIdleSolidColor = new Color(0.38f, 0.24f, 0.16f, 1f);
         private static readonly Color KettleActiveCopperGoldSolidColor = new Color(0.86f, 0.58f, 0.24f, 1f);
         private static readonly Color KettleActiveCopperGoldSpriteTint = new Color(1.00f, 0.90f, 0.66f, 1f);
+        private static readonly Color StockBadgeNormalBgColor = new Color(0.20f, 0.12f, 0.08f, 0.92f);
+        private static readonly Color StockBadgeNormalTextColor = new Color(1.00f, 0.953f, 0.839f, 1f);
+        private static readonly Color StockBadgeLowBgColor = new Color(0.94f, 0.68f, 0.20f, 0.96f);
+        private static readonly Color StockBadgeLowTextColor = new Color(0.141f, 0.082f, 0.039f, 1f);
+        private static readonly Color StockBadgeEmptyBgColor = new Color(0.76f, 0.18f, 0.18f, 0.96f);
+        private static readonly Color StockBadgeEmptyTextColor = new Color(1.00f, 0.94f, 0.92f, 1f);
+        private static readonly Color StockBadgeBorderColor = new Color(0.84f, 0.66f, 0.30f, 0.72f);
+        private static readonly Color LatteArtReadyColor = new Color(0.78f, 0.56f, 0.24f, 1f);
+        private static readonly Color LatteArtDrawnColor = new Color(0.28f, 0.58f, 0.42f, 1f);
 
         private readonly List<Button> _spawnedButtons = new List<Button>();
+        private readonly List<SpawnedIngredientTile> _spawnedTiles = new List<SpawnedIngredientTile>();
         private Font _cachedFont;
         private bool _stationInteractable = true;
         private IngredientCategory _activeTab = IngredientCategory.Base;
+        private GrindSetting _currentGrind = GrindSetting.Medium;
+        private bool _hasGrinderMk2;
+        private bool _latteArtEligible;
+        private LatteArtPattern _latteArtDrawnPattern = LatteArtPattern.None;
+        private float _latteArtAccuracy;
         private bool _isPastryUnlocked;
         private bool _serveReadyTarget;
         private float _serveHighlightT;
@@ -110,6 +146,8 @@ namespace NightPlatform.UI
         public event Action OnBrewHoldReleased;
         public event Action OnDumpClicked;
         public event Action OnServeClicked;
+        public event Action<GrindSetting> OnGrindChanged;
+        public event Action OnLatteArtClicked;
 
         private void Awake()
         {
@@ -150,6 +188,16 @@ namespace NightPlatform.UI
             if (tabPastryButton != null)
                 tabPastryButton.onClick.AddListener(() => SelectCategoryTab(IngredientCategory.Pastry));
 
+            if (grindCoarseButton != null)
+                grindCoarseButton.onClick.AddListener(() => SelectGrindSetting(GrindSetting.Coarse));
+            if (grindMediumButton != null)
+                grindMediumButton.onClick.AddListener(() => SelectGrindSetting(GrindSetting.Medium));
+            if (grindFineButton != null)
+                grindFineButton.onClick.AddListener(() => SelectGrindSetting(GrindSetting.Fine));
+
+            if (latteArtButton != null)
+                latteArtButton.onClick.AddListener(() => OnLatteArtClicked?.Invoke());
+
             if (brewHoldTrigger != null)
             {
                 brewHoldTrigger.OnHoldBegan += () =>
@@ -176,6 +224,11 @@ namespace NightPlatform.UI
 
             if (HasCategoryTabs)
                 ApplyCategoryTabVisuals();
+
+            if (grindCoarseButton != null || grindMediumButton != null || grindFineButton != null || grindEffectText != null)
+                SetGrindDisplay(_currentGrind, _hasGrinderMk2);
+
+            ApplyLatteArtVisuals();
         }
 
         private void Update()
@@ -215,15 +268,61 @@ namespace NightPlatform.UI
 
             if (HasCategoryTabs)
                 ApplyCategoryTabVisuals();
+
+            if (grindCoarseButton != null || grindMediumButton != null || grindFineButton != null || grindEffectText != null)
+                SetGrindDisplay(_currentGrind, _hasGrinderMk2);
+
+            ApplyLatteArtVisuals();
         }
 
-        public void RebuildIngredientButtons(IReadOnlyList<IngredientSO> allIngredients, IIngredientAvailability availability)
+        public void SetGrindDisplay(GrindSetting grind, bool hasGrinderMk2)
+        {
+            _currentGrind = grind;
+            _hasGrinderMk2 = hasGrinderMk2;
+
+            StyleTabButton(grindCoarseButton, grind == GrindSetting.Coarse);
+            StyleTabButton(grindMediumButton, grind == GrindSetting.Medium);
+            StyleTabButton(grindFineButton, grind == GrindSetting.Fine);
+
+            if (grindEffectText != null)
+            {
+                string effectLabel;
+                switch (grind)
+                {
+                    case GrindSetting.Coarse:
+                        effectLabel = "Помол: Крупный (+1 мягкость, быстрее)";
+                        break;
+                    case GrindSetting.Fine:
+                        effectLabel = "Помол: Мелкий (+1 бодрость и тепло)";
+                        break;
+                    default:
+                        effectLabel = "Помол: Средний (баланс)";
+                        break;
+                }
+
+                grindEffectText.text = hasGrinderMk2 ? $"{effectLabel} · Mk2 ✦" : effectLabel;
+            }
+        }
+
+        public void SetLatteArtStatus(bool canDraw, LatteArtPattern drawnPattern, float accuracy)
+        {
+            _latteArtEligible = canDraw;
+            _latteArtDrawnPattern = canDraw ? drawnPattern : LatteArtPattern.None;
+            _latteArtAccuracy = canDraw ? (accuracy > 1f ? Mathf.Clamp01(accuracy / 100f) : Mathf.Clamp01(accuracy)) : 0f;
+            ApplyLatteArtVisuals();
+        }
+
+        public void RebuildIngredientButtons(
+            IReadOnlyList<IngredientSO> allIngredients,
+            IIngredientAvailability availability,
+            IIngredientStockProvider stockProvider = null)
         {
             ClearContainer(baseContainer);
             ClearContainer(liquidContainer);
             ClearContainer(addInContainer);
             ClearContainer(pastryContainer);
             _spawnedButtons.Clear();
+            _spawnedTiles.Clear();
 
             if (iceToggleButton != null)
                 iceToggleButton.gameObject.SetActive(availability != null && availability.IsIceUnlocked);
@@ -267,11 +366,21 @@ namespace NightPlatform.UI
                 Transform targetParent = GetParentForCategory(ing.category);
                 if (targetParent == null) continue;
 
-                Button btn = CreateIngredientButton(targetParent, ing);
-                _spawnedButtons.Add(btn);
+                SpawnedIngredientTile tile = CreateIngredientTile(targetParent, ing);
+                _spawnedTiles.Add(tile);
+                _spawnedButtons.Add(tile.Button);
             }
 
+            RefreshIngredientStocks(stockProvider);
             SetInteractable(_stationInteractable);
+        }
+
+        public void RefreshIngredientStocks(IIngredientStockProvider stockProvider)
+        {
+            for (int i = 0; i < _spawnedTiles.Count; i++)
+            {
+                ApplyTileStockVisual(_spawnedTiles[i], stockProvider);
+            }
         }
 
         public void RefreshCupVisual(CupState cup, bool canServeNow)
@@ -327,11 +436,21 @@ namespace NightPlatform.UI
                     craftAnimator.SpawnIngredientParticles(new Color(0.72f, 0.90f, 1f, 0.92f), isIce: true);
             }
 
+            bool cupSurfaceChanged = cup.Base != _prevBase || cup.Liquid != _prevLiquid || cup.HasIce != _prevHasIce;
             _prevBase = cup.Base;
             _prevLiquid = cup.Liquid;
             _prevAddInCount = addInCount;
             _prevLastAddIn = lastAddIn;
             _prevHasIce = cup.HasIce;
+
+            bool canDrawLatteArt = IsCupEligibleForLatteArt(cup);
+            if (!canDrawLatteArt || cupSurfaceChanged)
+            {
+                _latteArtDrawnPattern = LatteArtPattern.None;
+                _latteArtAccuracy = 0f;
+            }
+            _latteArtEligible = canDrawLatteArt;
+            ApplyLatteArtVisuals();
 
             if (cupIceBadge != null)
                 cupIceBadge.SetActive(cup.HasIce);
@@ -463,15 +582,24 @@ namespace NightPlatform.UI
         public void SetInteractable(bool interactable)
         {
             _stationInteractable = interactable;
-            for (int i = 0; i < _spawnedButtons.Count; i++)
+            for (int i = 0; i < _spawnedTiles.Count; i++)
             {
-                if (_spawnedButtons[i] != null)
-                    _spawnedButtons[i].interactable = interactable;
+                SpawnedIngredientTile tile = _spawnedTiles[i];
+                if (tile != null && tile.Button != null)
+                    tile.Button.interactable = interactable && !tile.IsOutOfStock;
             }
             if (iceToggleButton != null)
                 iceToggleButton.interactable = interactable;
             if (hotWaterKettleButton != null)
                 hotWaterKettleButton.interactable = interactable;
+            if (grindCoarseButton != null)
+                grindCoarseButton.interactable = interactable;
+            if (grindMediumButton != null)
+                grindMediumButton.interactable = interactable;
+            if (grindFineButton != null)
+                grindFineButton.interactable = interactable;
+            if (latteArtButton != null)
+                latteArtButton.interactable = interactable && _latteArtEligible;
             if (brewHoldTrigger != null)
                 brewHoldTrigger.interactable = interactable;
             if (!interactable)
@@ -489,6 +617,177 @@ namespace NightPlatform.UI
                 if (dumpButton != null) dumpButton.interactable = false;
                 if (craftAnimator != null) craftAnimator.SetBrewingActive(false);
             }
+        }
+
+        private void SelectGrindSetting(GrindSetting setting)
+        {
+            SetGrindDisplay(setting, _hasGrinderMk2);
+            OnGrindChanged?.Invoke(setting);
+        }
+
+        private static bool IsCupEligibleForLatteArt(CupState cup)
+        {
+            if (cup == null || cup.Base == null || cup.HasIce || cup.Liquid == null)
+                return false;
+
+            if (string.Equals(cup.Liquid.id, "liq_water", StringComparison.Ordinal))
+                return false;
+
+            if (string.Equals(cup.Base.id, "base_black_tea", StringComparison.Ordinal)
+                || string.Equals(cup.Base.id, "base_green_tea", StringComparison.Ordinal))
+                return false;
+
+            return true;
+        }
+
+        private void ApplyLatteArtVisuals()
+        {
+            if (latteArtButton != null)
+            {
+                latteArtButton.gameObject.SetActive(_latteArtEligible);
+                latteArtButton.interactable = _stationInteractable && _latteArtEligible;
+
+                if (latteArtButton.image != null)
+                {
+                    bool hasCustomSprite = latteArtButton.image.sprite != null && latteArtButton.image.sprite != uiWhiteSprite;
+                    if (!hasCustomSprite)
+                    {
+                        latteArtButton.image.color = _latteArtDrawnPattern != LatteArtPattern.None
+                            ? LatteArtDrawnColor
+                            : LatteArtReadyColor;
+                    }
+                }
+            }
+
+            if (latteArtButtonLabel != null)
+            {
+                if (_latteArtDrawnPattern != LatteArtPattern.None)
+                {
+                    int pct = Mathf.Clamp(Mathf.RoundToInt(_latteArtAccuracy * 100f), 0, 100);
+                    latteArtButtonLabel.text = $"♥ {pct}% ✓";
+                }
+                else
+                {
+                    latteArtButtonLabel.text = "♥ Латте-арт";
+                }
+            }
+        }
+
+        private void ApplyTileStockVisual(SpawnedIngredientTile tile, IIngredientStockProvider stockProvider)
+        {
+            if (tile == null || tile.Button == null)
+                return;
+
+            bool trackStock = stockProvider != null
+                && tile.Ingredient != null
+                && !stockProvider.IsInfiniteStock(tile.Ingredient.id);
+
+            if (!trackStock)
+            {
+                tile.IsOutOfStock = false;
+                if (tile.StockBadgeRoot != null)
+                    tile.StockBadgeRoot.SetActive(false);
+                if (tile.IconImage != null)
+                    tile.IconImage.color = Color.white;
+                tile.Button.interactable = _stationInteractable;
+                return;
+            }
+
+            int stock = stockProvider.GetStock(tile.Ingredient.id);
+            bool isEmpty = stock <= 0;
+            bool isLow = !isEmpty && (stock <= 3 || stockProvider.IsLowStock(tile.Ingredient.id));
+            tile.IsOutOfStock = isEmpty;
+
+            if (tile.StockBadgeRoot != null)
+                tile.StockBadgeRoot.SetActive(true);
+
+            if (isEmpty)
+            {
+                if (tile.StockBadgeBackground != null)
+                    tile.StockBadgeBackground.color = StockBadgeEmptyBgColor;
+                if (tile.StockBadgeText != null)
+                {
+                    tile.StockBadgeText.text = "0";
+                    tile.StockBadgeText.color = StockBadgeEmptyTextColor;
+                }
+                if (tile.IconImage != null)
+                    tile.IconImage.color = JarDisabledTint;
+                tile.Button.interactable = false;
+            }
+            else if (isLow)
+            {
+                if (tile.StockBadgeBackground != null)
+                    tile.StockBadgeBackground.color = StockBadgeLowBgColor;
+                if (tile.StockBadgeText != null)
+                {
+                    tile.StockBadgeText.text = $"×{stock}!";
+                    tile.StockBadgeText.color = StockBadgeLowTextColor;
+                }
+                if (tile.IconImage != null)
+                    tile.IconImage.color = Color.white;
+                tile.Button.interactable = _stationInteractable;
+            }
+            else
+            {
+                if (tile.StockBadgeBackground != null)
+                    tile.StockBadgeBackground.color = StockBadgeNormalBgColor;
+                if (tile.StockBadgeText != null)
+                {
+                    tile.StockBadgeText.text = $"×{stock}";
+                    tile.StockBadgeText.color = StockBadgeNormalTextColor;
+                }
+                if (tile.IconImage != null)
+                    tile.IconImage.color = Color.white;
+                tile.Button.interactable = _stationInteractable;
+            }
+        }
+
+        private void AttachStockBadge(GameObject tileRoot, SpawnedIngredientTile tile)
+        {
+            var badgeGo = new GameObject("StockBadge", typeof(RectTransform), typeof(Image));
+            badgeGo.transform.SetParent(tileRoot.transform, false);
+            var badgeRt = badgeGo.GetComponent<RectTransform>();
+            badgeRt.anchorMin = new Vector2(1f, 1f);
+            badgeRt.anchorMax = new Vector2(1f, 1f);
+            badgeRt.pivot = new Vector2(1f, 1f);
+            badgeRt.anchoredPosition = new Vector2(-4f, -4f);
+            badgeRt.sizeDelta = new Vector2(46f, 22f);
+
+            var badgeImg = badgeGo.GetComponent<Image>();
+            if (uiWhiteSprite != null) badgeImg.sprite = uiWhiteSprite;
+            badgeImg.color = StockBadgeNormalBgColor;
+            badgeImg.raycastTarget = false;
+
+            var outline = badgeGo.AddComponent<Outline>();
+            outline.effectColor = StockBadgeBorderColor;
+            outline.effectDistance = new Vector2(1f, -1f);
+
+            var countGo = new GameObject("Count", typeof(RectTransform), typeof(Text));
+            countGo.transform.SetParent(badgeGo.transform, false);
+            var countRt = countGo.GetComponent<RectTransform>();
+            countRt.anchorMin = Vector2.zero;
+            countRt.anchorMax = Vector2.one;
+            countRt.offsetMin = new Vector2(4f, 1f);
+            countRt.offsetMax = new Vector2(-4f, -1f);
+
+            var countText = countGo.GetComponent<Text>();
+            countText.font = _cachedFont != null ? _cachedFont : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            countText.fontSize = 13;
+            countText.fontStyle = FontStyle.Bold;
+            countText.resizeTextForBestFit = true;
+            countText.resizeTextMinSize = 10;
+            countText.resizeTextMaxSize = 14;
+            countText.alignment = TextAnchor.MiddleCenter;
+            countText.color = StockBadgeNormalTextColor;
+            countText.horizontalOverflow = HorizontalWrapMode.Overflow;
+            countText.verticalOverflow = VerticalWrapMode.Truncate;
+            countText.raycastTarget = false;
+
+            badgeGo.SetActive(false);
+
+            tile.StockBadgeRoot = badgeGo;
+            tile.StockBadgeBackground = badgeImg;
+            tile.StockBadgeText = countText;
         }
 
         private void ResolveCraftAnimator()
@@ -568,7 +867,7 @@ namespace NightPlatform.UI
             }
         }
 
-        private Button CreateIngredientButton(Transform parent, IngredientSO ing)
+        private SpawnedIngredientTile CreateIngredientTile(Transform parent, IngredientSO ing)
         {
             if (usePhysicalJarTiles)
                 return CreatePhysicalJarButton(parent, ing);
@@ -596,6 +895,7 @@ namespace NightPlatform.UI
             }
 
             bool hasIcon = ing.icon != null;
+            Image iconImage = null;
 
             if (hasIcon)
             {
@@ -612,6 +912,7 @@ namespace NightPlatform.UI
                 iconImg.preserveAspect = true;
                 iconImg.color = Color.white;
                 iconImg.raycastTarget = false;
+                iconImage = iconImg;
             }
             else
             {
@@ -679,10 +980,18 @@ namespace NightPlatform.UI
 
             IngredientSO captured = ing;
             btn.onClick.AddListener(() => OnIngredientClicked?.Invoke(captured));
-            return btn;
+
+            var tile = new SpawnedIngredientTile
+            {
+                Ingredient = ing,
+                Button = btn,
+                IconImage = iconImage
+            };
+            AttachStockBadge(go, tile);
+            return tile;
         }
 
-        private Button CreatePhysicalJarButton(Transform parent, IngredientSO ing)
+        private SpawnedIngredientTile CreatePhysicalJarButton(Transform parent, IngredientSO ing)
         {
             var go = new GameObject($"Btn_{ing.id}", typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement), typeof(TactileFeelAnimator));
             go.transform.SetParent(parent, false);
@@ -700,6 +1009,7 @@ namespace NightPlatform.UI
             bg.raycastTarget = true;
 
             Graphic buttonTargetGraphic;
+            Image iconImage = null;
             if (ing.icon != null)
             {
                 var iconGo = new GameObject("Icon", typeof(RectTransform), typeof(Image));
@@ -716,6 +1026,7 @@ namespace NightPlatform.UI
                 iconImg.color = Color.white;
                 iconImg.raycastTarget = false;
                 buttonTargetGraphic = iconImg;
+                iconImage = iconImg;
             }
             else
             {
@@ -811,7 +1122,15 @@ namespace NightPlatform.UI
 
             IngredientSO captured = ing;
             btn.onClick.AddListener(() => OnIngredientClicked?.Invoke(captured));
-            return btn;
+
+            var tile = new SpawnedIngredientTile
+            {
+                Ingredient = ing,
+                Button = btn,
+                IconImage = iconImage
+            };
+            AttachStockBadge(go, tile);
+            return tile;
         }
 
         private static void SetLayerVisual(Image img, bool visible, Color color)
