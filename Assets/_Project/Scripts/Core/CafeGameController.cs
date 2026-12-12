@@ -69,6 +69,10 @@ namespace NightPlatform.Core
         private IngredientStockService _stockService;
         private RecipeBookService _recipeBook;
         private StoryProgressionService _storyService;
+        private NightQuestService _nightQuests;
+        private ShiftEventDirector _shiftEvents;
+        private BaristaStatsService _statsService;
+        private BaristaJournalOverlayView _baristaJournal;
         private SaveData _saveData;
 
         // Session State
@@ -107,6 +111,7 @@ namespace NightPlatform.Core
         private const string PauseMenu = "pause_menu";
         private const string PauseDawn = "dawn";
         private const string PauseLatteArt = "latte_art";
+        private const string PauseJournal = "journal";
 
         private void Awake()
         {
@@ -120,6 +125,9 @@ namespace NightPlatform.Core
             _stockService = new IngredientStockService(allIngredients);
             _recipeBook = new RecipeBookService();
             _storyService = new StoryProgressionService();
+            _nightQuests = new NightQuestService();
+            _shiftEvents = new ShiftEventDirector();
+            _statsService = new BaristaStatsService();
             _fallbackRng = new System.Random();
 
             WireUiEvents();
@@ -138,7 +146,13 @@ namespace NightPlatform.Core
                 return;
 
             float dt = Time.deltaTime;
-            _scheduler.Tick(dt);
+            float patienceDrainScale = _shiftEvents != null ? _shiftEvents.GetPatienceDrainMultiplier() : 1f;
+            _scheduler.Tick(dt, patienceDrainScale);
+
+            if (!_scheduler.Clock.IsPaused && _shiftEvents != null)
+            {
+                _shiftEvents.Tick(dt, _scheduler.Clock.NormalizedProgress);
+            }
 
             if (_brewMiniGame.IsHolding)
             {
@@ -164,6 +178,7 @@ namespace NightPlatform.Core
                 hudView.OnRecipeBookClicked += HandleOpenRecipeBook;
                 hudView.OnShopClicked += HandleOpenShopDuringShift;
                 hudView.OnPauseClicked += HandleOpenPauseMenu;
+                hudView.OnJournalClicked += HandleOpenBaristaJournal;
             }
 
             if (customerCounterView != null)
@@ -248,6 +263,11 @@ namespace NightPlatform.Core
             _scheduler.OnGuestArrivedAtSlot += HandleGuestArrivedAtSlot;
             _scheduler.OnGuestTimedOutAtSlot += HandleGuestTimedOutAtSlot;
             _scheduler.OnNightCompleted += HandleNightCompleted;
+
+            _nightQuests.OnQuestCompleted += HandleNightQuestCompleted;
+            _shiftEvents.OnEventStarted += HandleDynamicShiftEventStarted;
+            _shiftEvents.OnEventEnded += HandleDynamicShiftEventEnded;
+            _statsService.OnAchievementUnlocked += HandleAchievementUnlocked;
         }
 
         private void LoadSaveState()
@@ -268,6 +288,8 @@ namespace NightPlatform.Core
                 _saveData.hasInitializedStocks);
             _recipeBook.LoadDiscovered(_saveData.discoveredRecipeIds);
             _storyService.LoadStages(_saveData.GetStoryStagesDictionary());
+            _statsService.LoadFrom(_saveData.careerStats);
+            EnsureBaristaJournalReady();
 
             if (shopOverlayView != null)
                 shopOverlayView.ConfigureSupplies(allIngredients, _stockService);
@@ -322,6 +344,8 @@ namespace NightPlatform.Core
             _saveData.discoveredRecipeIds = new List<string>(_recipeBook.DiscoveredIds);
             _saveData.SetStoryStages(_storyService.ExportStages());
             _saveData.SetIngredientStocks(_stockService.ExportStocks());
+            if (_statsService != null)
+                _saveData.careerStats = _statsService.Stats;
 
             SaveSystem.Save(_saveData, SaveSystem.DefaultSavePath);
         }
@@ -350,6 +374,8 @@ namespace NightPlatform.Core
                 hudView.SetEvent(_currentNightConfig != null ? _currentNightConfig.eventType : NightEventType.None);
                 hudView.SetQueueCount(0);
                 hudView.SetShopButtonInteractable(false);
+                hudView.SetJournalButtonVisible(false);
+                hudView.SetDynamicShiftEventBanner(false, null, null, 0f);
             }
 
             if (atmosphereView != null)
@@ -411,6 +437,21 @@ namespace NightPlatform.Core
             _dialoguePhase = DialoguePhase.None;
             ClearAllSlotStates();
             _scheduler.Clock.ClearPauses();
+
+            int shiftNightNum = Mathf.Max(1, _saveData.currentNight);
+            _nightQuests.StartNight(shiftNightNum, shiftNightNum * 131 + _wallet.Balance);
+            _shiftEvents.ConfigureNight(
+                shiftNightNum,
+                _currentNightConfig != null ? _currentNightConfig.weather : WeatherType.Clear,
+                shiftNightNum * 97);
+
+            if (hudView != null)
+            {
+                hudView.SetJournalButtonVisible(true);
+                hudView.SetJournalQuestBadge(0, _nightQuests.ActiveQuests.Count);
+                hudView.SetDynamicShiftEventBanner(false, null, null, 0f);
+            }
+
             float patienceMultiplier = 1f + _shopService.GetTotalPatienceBonusPercent();
             _scheduler.StartNight(
                 _currentNightConfig,
@@ -953,8 +994,17 @@ namespace NightPlatform.Core
                 _nightNewRecipes.Add(matched.displayName);
             }
 
-            // Compute payout & tips (including Latte Art & Fine Grind bonuses already inside eval.QualityTipBonus!)
+            // Compute payout & tips (including Latte Art, Fine Grind & Dynamic Shift Event bonuses!)
+            bool hasSpicedOrWarm = CupHasSpicedOrWarmProfile();
+            bool hasLatteArt = _cup.HasLatteArt;
+            bool isPerfectBrew = _cup.IsPerfectBrew;
+            bool isHurried = selectedTicket.Patience == PatienceType.Rushed;
+
             int subtotal = eval.BasePrice + (eval.PastryMatched ? eval.PastryBonusPrice : 0);
+            float spiceEventMult = _shiftEvents != null ? _shiftEvents.GetSpiceRevenueMultiplier(hasSpicedOrWarm) : 1f;
+            if (spiceEventMult > 1.001f)
+                subtotal = Mathf.RoundToInt(subtotal * spiceEventMult);
+
             CustomerPatienceTracker selectedPatience = _scheduler.GetSlotPatience(_selectedSlotIndex);
             float fastBonus = selectedPatience != null && selectedPatience.QualifiesForFastTip
                 ? selectedPatience.FastTipBonus
@@ -966,6 +1016,29 @@ namespace NightPlatform.Core
             int tips = eval.Tier == SatisfactionTier.Mismatch
                 ? 0
                 : Mathf.RoundToInt(subtotal * Mathf.Max(0f, totalTipMultiplier));
+            if (tips > 0 && _shiftEvents != null)
+            {
+                float eventTipMult = _shiftEvents.GetTipMultiplier(isHurried, hasLatteArt);
+                if (eventTipMult > 1.001f)
+                    tips = Mathf.RoundToInt(tips * eventTipMult);
+            }
+
+            // Record every served cup for Career Stats & Night Quests
+            string servedDrinkLabel = matched != null && !string.IsNullOrEmpty(matched.displayName)
+                ? matched.displayName
+                : (_cup.Base != null ? _cup.Base.displayName : "Напиток");
+            bool satisfied = eval.Tier != SatisfactionTier.Mismatch;
+            if (_statsService != null)
+            {
+                _statsService.RecordDrinkServed(servedDrinkLabel, satisfied, isPerfectBrew, hasLatteArt, subtotal + tips + discoveryBonus);
+            }
+            if (_nightQuests != null)
+            {
+                int streakNow = _statsService != null ? _statsService.Stats.currentStreak : 0;
+                _nightQuests.RecordDrinkServed(eval.Tier == SatisfactionTier.Ideal, satisfied, isPerfectBrew, hasLatteArt, hasSpicedOrWarm, streakNow);
+                if (hudView != null)
+                    hudView.SetJournalQuestBadge(_nightQuests.CompletedCount, _nightQuests.ActiveQuests.Count);
+            }
 
             // Handle Multi-Item Company / Combo Order progression on the brass serving tray!
             if (rootOrder.IsGroupOrder)
@@ -1024,6 +1097,27 @@ namespace NightPlatform.Core
                     floatingFeedbackView.SpawnBadge(
                         $"✦ КОМБО ×{totalItems} ВЫПОЛНЕНО! +₽ {comboBonus}",
                         new Color(1.0f, 0.84f, 0.36f, 1f));
+                }
+
+                if (_slotGroupMismatchCount[slot] == 0)
+                {
+                    _nightQuests?.RecordComboCompleted();
+                    _statsService?.RecordComboCompleted();
+                    if (hudView != null && _nightQuests != null)
+                        hudView.SetJournalQuestBadge(_nightQuests.CompletedCount, _nightQuests.ActiveQuests.Count);
+                }
+            }
+
+            // Dynamic Shift Event: Secret Night Critic bonus
+            if (_shiftEvents != null && _shiftEvents.TryConsumeCriticBonus(eval.Tier == SatisfactionTier.Ideal, out int criticCoins, out float criticRep))
+            {
+                tips += criticCoins;
+                _reputation.SetStars(Mathf.Clamp(_reputation.Stars + criticRep, 1f, 5f));
+                if (floatingFeedbackView != null)
+                {
+                    floatingFeedbackView.SpawnBadge(
+                        $"✦ Тайный критик оценил подачу! +₽ {criticCoins} · +{criticRep:0.00} ★",
+                        new Color(1.0f, 0.86f, 0.40f, 1f));
                 }
             }
 
@@ -1087,6 +1181,9 @@ namespace NightPlatform.Core
                 }
             }
 
+            if (_statsService != null)
+                _statsService.EvaluateExternalMilestones(_recipeBook.DiscoveredIds.Count, CountCompletedStoryArcs());
+
             // Reset cup visuals and show guest reaction dialogue
             _cup.Clear();
             _brewMiniGame.Reset();
@@ -1129,6 +1226,7 @@ namespace NightPlatform.Core
             if (audioController != null) audioController.PlayGuestLeave();
             _nightGuestsMissed++;
             _reputation.ApplyMissedGuest();
+            _statsService?.RecordGuestMissed();
 
             bool wasSelected = slotIndex == _selectedSlotIndex;
             ClearSlotState(slotIndex);
@@ -1198,6 +1296,26 @@ namespace NightPlatform.Core
             bool isEndless = completedNight > 12;
             bool reachedFinale = completedNight == 12;
 
+            if (_baristaJournal != null && _baristaJournal.IsOpen)
+                _baristaJournal.Hide();
+            if (hudView != null)
+            {
+                hudView.SetJournalButtonVisible(false);
+                hudView.SetDynamicShiftEventBanner(false, null, null, 0f);
+            }
+
+            // Evaluate end-of-shift quests & career milestones before dawn auto-save
+            _nightQuests?.EvaluateEndOfShiftQuests(_reputation.Stars);
+            int totalShiftTake = _nightRevenueCoins + _nightTipsCoins + _nightDiscoveryBonusCoins;
+            _statsService?.RecordShiftFinished(completedNight, totalShiftTake);
+            _statsService?.EvaluateExternalMilestones(_recipeBook.DiscoveredIds.Count, CountCompletedStoryArcs());
+
+            if (_nightQuests != null && _nightQuests.ActiveQuests.Count > 0)
+            {
+                _nightStoryNotes.Insert(0,
+                    $"Задания смены: выполнено {_nightQuests.CompletedCount} из {_nightQuests.ActiveQuests.Count} (+₽ {_nightQuests.TotalRewardCoinsEarned})");
+            }
+
             // Advance save to next night & auto-save immediately at dawn
             _saveData.currentNight = completedNight + 1;
             PersistSaveState();
@@ -1240,6 +1358,295 @@ namespace NightPlatform.Core
 
             _scheduler.Clock.PushPause(PauseRecipeBook);
             recipeBookOverlayView.Open(allRecipes, _recipeBook);
+        }
+
+        private void EnsureBaristaJournalReady()
+        {
+            if (_baristaJournal != null)
+                return;
+
+            Canvas rootCanvas = hudView != null ? hudView.GetComponentInParent<Canvas>() : FindFirstObjectByType<Canvas>();
+            if (rootCanvas == null)
+                return;
+
+            var hostGo = new GameObject("BaristaJournalOverlayHost", typeof(RectTransform));
+            hostGo.transform.SetParent(rootCanvas.transform, false);
+            var rt = hostGo.GetComponent<RectTransform>();
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+
+            _baristaJournal = hostGo.AddComponent<BaristaJournalOverlayView>();
+            _baristaJournal.EnsureBuilt(rootCanvas.transform);
+            _baristaJournal.OnCloseClicked += HandleCloseBaristaJournal;
+        }
+
+        private void HandleOpenBaristaJournal()
+        {
+            EnsureBaristaJournalReady();
+            if (_baristaJournal == null || _baristaJournal.IsOpen)
+                return;
+            if (audioController != null) audioController.PlayPageFlip();
+
+            _scheduler.Clock.PushPause(PauseJournal);
+            _baristaJournal.Show(BuildBaristaJournalSnapshot(), BaristaJournalTab.Quests);
+        }
+
+        private void HandleCloseBaristaJournal()
+        {
+            if (_baristaJournal == null || !_baristaJournal.IsOpen)
+                return;
+            if (audioController != null) audioController.PlayPageFlip();
+
+            _baristaJournal.Hide();
+            _scheduler.Clock.PopPause(PauseJournal);
+        }
+
+        private void HandleNightQuestCompleted(NightQuestState quest)
+        {
+            if (quest == null || quest.RewardClaimed)
+                return;
+
+            quest.RewardClaimed = true;
+            _wallet.Add(quest.RewardCoins);
+            _statsService?.RecordQuestCompleted();
+
+            if (audioController != null)
+            {
+                audioController.PlayWaxStamp();
+                audioController.PlayCoin();
+            }
+            if (floatingFeedbackView != null)
+            {
+                floatingFeedbackView.SpawnBadge(
+                    $"✓ Задание: {quest.Title} (+₽ {quest.RewardCoins})",
+                    new Color(0.76f, 0.96f, 0.66f, 1f));
+            }
+            if (hudView != null && _nightQuests != null)
+                hudView.SetJournalQuestBadge(_nightQuests.CompletedCount, _nightQuests.ActiveQuests.Count);
+        }
+
+        private void HandleDynamicShiftEventStarted(DynamicShiftEventInfo info)
+        {
+            if (info == null) return;
+            if (audioController != null) audioController.PlayDawnChime();
+            if (hudView != null)
+                hudView.SetDynamicShiftEventBanner(true, info.Title, info.ShortRule, info.RemainingSeconds);
+            if (floatingFeedbackView != null)
+            {
+                floatingFeedbackView.SpawnBadge(
+                    $"✦ Событие ночи: {info.Title} ({info.ShortRule})",
+                    new Color(1.0f, 0.86f, 0.44f, 1f));
+            }
+        }
+
+        private void HandleDynamicShiftEventEnded(DynamicShiftEventInfo info)
+        {
+            if (hudView != null)
+                hudView.SetDynamicShiftEventBanner(false, null, null, 0f);
+            _statsService?.RecordShiftEventCompleted();
+            if (info != null && floatingFeedbackView != null)
+            {
+                floatingFeedbackView.SpawnBadge(
+                    $"Событие «{info.Title}» завершено",
+                    new Color(0.86f, 0.80f, 0.68f, 1f));
+            }
+        }
+
+        private void HandleAchievementUnlocked(BaristaAchievementDefinition ach)
+        {
+            if (ach == null) return;
+            _wallet.Add(ach.RewardCoins);
+            _nightStoryNotes.Add($"★ Открыто достижение: «{ach.Title}» (+₽ {ach.RewardCoins})");
+            if (audioController != null)
+            {
+                audioController.PlayServeChime(SatisfactionTier.Ideal);
+                audioController.PlayCoin();
+            }
+            if (floatingFeedbackView != null)
+            {
+                floatingFeedbackView.SpawnBadge(
+                    $"★ Достижение: «{ach.Title}» (+₽ {ach.RewardCoins})",
+                    new Color(1.0f, 0.88f, 0.42f, 1f));
+            }
+        }
+
+        private bool CupHasSpicedOrWarmProfile()
+        {
+            if (_cup == null) return false;
+            if (_cup.AddIns != null)
+            {
+                for (int i = 0; i < _cup.AddIns.Count; i++)
+                {
+                    var addIn = _cup.AddIns[i];
+                    if (addIn != null && (addIn.category == IngredientCategory.AddIn && addIn.flavorVector.spice > 0))
+                        return true;
+                }
+            }
+            FlavorProfile p = _cup.ComputeFlavorProfile();
+            return p.spice >= 1 || p.warmth >= 4;
+        }
+
+        private int CountCompletedStoryArcs()
+        {
+            if (storyCustomers == null || _storyService == null)
+                return 0;
+            int count = 0;
+            for (int i = 0; i < storyCustomers.Count; i++)
+            {
+                CustomerSO c = storyCustomers[i];
+                if (c == null) continue;
+                int maxStages = c.dialogueStages != null && c.dialogueStages.Count > 0 ? c.dialogueStages.Count : 1;
+                if (_storyService.GetStage(c.id) >= maxStages)
+                    count++;
+            }
+            return count;
+        }
+
+        private BaristaJournalSnapshot BuildBaristaJournalSnapshot()
+        {
+            int nightNum = _saveData != null ? Mathf.Max(1, _saveData.currentNight) : 1;
+            var snapshot = new BaristaJournalSnapshot
+            {
+                NightNumber = nightNum,
+                IsEndless = nightNum > 12,
+                Quests = new List<JournalQuestEntry>(),
+                StoryGuests = new List<JournalGuestEntry>(),
+                Achievements = new List<JournalAchievementEntry>()
+            };
+
+            if (_nightQuests != null)
+            {
+                var active = _nightQuests.ActiveQuests;
+                for (int i = 0; i < active.Count; i++)
+                {
+                    var q = active[i];
+                    snapshot.Quests.Add(new JournalQuestEntry
+                    {
+                        Title = q.Title,
+                        Description = q.Description,
+                        Current = q.Current,
+                        Target = q.Target,
+                        RewardCoins = q.RewardCoins,
+                        IsCompleted = q.IsCompleted
+                    });
+                }
+            }
+
+            if (_shiftEvents != null)
+            {
+                var ev = _shiftEvents.ActiveEvent;
+                bool activeNow = ev != null && ev.IsActive;
+                snapshot.ShiftEvent = new JournalEventEntry
+                {
+                    HasActiveEvent = activeNow,
+                    HasUpcomingEvent = !activeNow && !_shiftEvents.HasTriggeredThisNight && _shiftEvents.PlannedEventType != DynamicShiftEventType.None,
+                    Title = activeNow ? ev.Title : ShiftEventDirector.GetEventTitle(_shiftEvents.PlannedEventType),
+                    Description = activeNow ? ev.Description : ShiftEventDirector.GetEventDescription(_shiftEvents.PlannedEventType),
+                    ShortRule = activeNow ? ev.ShortRule : ShiftEventDirector.GetEventRule(_shiftEvents.PlannedEventType),
+                    RemainingSeconds = activeNow ? ev.RemainingSeconds : 0f,
+                    DurationSeconds = activeNow ? ev.DurationSeconds : 0f
+                };
+            }
+
+            if (storyCustomers != null)
+            {
+                for (int i = 0; i < storyCustomers.Count; i++)
+                {
+                    CustomerSO c = storyCustomers[i];
+                    if (c == null) continue;
+                    int stage = _storyService != null ? _storyService.GetStage(c.id) : 0;
+                    int maxStages = c.dialogueStages != null && c.dialogueStages.Count > 0 ? c.dialogueStages.Count : 3;
+                    bool hasMet = stage > 0;
+                    var chapters = new List<string>();
+                    string favHint = "Любит уютные ночные напитки";
+                    string rewardName = null;
+                    bool rewardUnlocked = false;
+
+                    if (c.dialogueStages != null)
+                    {
+                        for (int s = 0; s < c.dialogueStages.Count; s++)
+                        {
+                            var st = c.dialogueStages[s];
+                            if (st == null) continue;
+                            if (s == 0 && st.scriptedOrder != null)
+                            {
+                                if (st.scriptedOrder.targetRecipe != null)
+                                    favHint = st.scriptedOrder.targetRecipe.displayName;
+                                else if (!string.IsNullOrEmpty(st.scriptedOrder.hintSummary))
+                                    favHint = st.scriptedOrder.hintSummary;
+                            }
+                            if (!string.IsNullOrEmpty(st.storyRewardId))
+                            {
+                                rewardName = st.storyRewardId == "reward_station_cat"
+                                    ? "Станционный кот Рыжик"
+                                    : (st.storyRewardId == "reward_vinyl_ilya" ? "Авторская пластинка Ильи" : "Памятный подарок");
+                                rewardUnlocked = _shopService != null && _shopService.IsUpgradeOwned(st.storyRewardId);
+                            }
+                            if (s < stage && st.introLines != null && st.introLines.Length > 0 && !string.IsNullOrWhiteSpace(st.introLines[0]))
+                            {
+                                chapters.Add(st.introLines[0].Trim());
+                            }
+                        }
+                    }
+
+                    snapshot.StoryGuests.Add(new JournalGuestEntry
+                    {
+                        Id = c.id,
+                        DisplayName = c.displayName,
+                        RoleSubtitle = c.roleSubtitle,
+                        Portrait = c.GetPortrait(CustomerMood.Neutral),
+                        CurrentStage = Mathf.Min(stage, maxStages),
+                        MaxStages = maxStages,
+                        HasMet = hasMet,
+                        FavoriteHint = favHint,
+                        UnlockedChapters = chapters,
+                        StoryRewardName = rewardName,
+                        RewardUnlocked = rewardUnlocked,
+                        AccentColor = c.accentColor
+                    });
+                }
+            }
+
+            int discoveredRecipes = _recipeBook != null ? _recipeBook.DiscoveredIds.Count : 0;
+            int completedArcs = CountCompletedStoryArcs();
+
+            if (_statsService != null)
+            {
+                var st = _statsService.Stats;
+                snapshot.Career = new JournalCareerSummary
+                {
+                    TotalDrinks = st.totalDrinksServed,
+                    PerfectBrews = st.totalPerfectBrews,
+                    LatteArtCount = st.totalLatteArtServed,
+                    CombosCompleted = st.totalCombosCompleted,
+                    QuestsCompleted = st.totalQuestsCompleted,
+                    BestStreak = st.bestStreak,
+                    BestShiftRevenue = st.bestShiftRevenue,
+                    HighestNight = st.highestNightReached,
+                    FavoriteDrink = _statsService.GetFavoriteDrinkSummary(),
+                    UnlockedAchievements = _statsService.GetUnlockedCount(),
+                    TotalAchievements = _statsService.TotalAchievementCount
+                };
+
+                var progressList = _statsService.GetAllAchievementProgress(discoveredRecipes, completedArcs);
+                for (int i = 0; i < progressList.Count; i++)
+                {
+                    var p = progressList[i];
+                    snapshot.Achievements.Add(new JournalAchievementEntry
+                    {
+                        Title = p.Definition.Title,
+                        Description = p.Definition.Description,
+                        Current = p.CurrentValue,
+                        Target = p.Definition.TargetValue,
+                        RewardCoins = p.Definition.RewardCoins,
+                        IsUnlocked = p.IsUnlocked
+                    });
+                }
+            }
+
+            return snapshot;
         }
 
         private void HandleCloseRecipeBook()
@@ -1423,6 +1830,14 @@ namespace NightPlatform.Core
             {
                 hudView.SetClock(_scheduler.Clock.FormattedTime);
                 hudView.SetQueueCount(_scheduler.WaitingCount);
+                if (_shiftEvents != null && _shiftEvents.ActiveEvent != null && _shiftEvents.ActiveEvent.IsActive)
+                {
+                    hudView.SetDynamicShiftEventBanner(
+                        true,
+                        _shiftEvents.ActiveEvent.Title,
+                        _shiftEvents.ActiveEvent.ShortRule,
+                        _shiftEvents.ActiveEvent.RemainingSeconds);
+                }
             }
 
             if (atmosphereView != null)

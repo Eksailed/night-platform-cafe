@@ -2442,12 +2442,12 @@ namespace NightPlatform.Editor
             agSo.FindProperty("dialGlowImage").objectReferenceValue = dialGlow;
             agSo.ApplyModifiedPropertiesWithoutUndo();
 
-            var brewStatusTxt = CreateText(machineZone.transform, "BrewStatus", "Пролив: удерживайте «Пролив»", 16, FontStyle.Bold, ColAmberSoft, TextAnchor.MiddleLeft);
+            var brewStatusTxt = CreateText(machineZone.transform, "BrewStatus", "Пролив: удерживайте «Пролив»", 15, FontStyle.Bold, ColAmberSoft, TextAnchor.LowerLeft);
             brewStatusTxt.resizeTextForBestFit = true;
-            brewStatusTxt.resizeTextMinSize = 11;
-            brewStatusTxt.resizeTextMaxSize = 16;
+            brewStatusTxt.resizeTextMinSize = 10;
+            brewStatusTxt.resizeTextMaxSize = 15;
             brewStatusTxt.rectTransform.anchorMin = new Vector2(0.00f, 0.00f);
-            brewStatusTxt.rectTransform.anchorMax = new Vector2(0.46f, 0.11f);
+            brewStatusTxt.rectTransform.anchorMax = new Vector2(0.45f, 0.09f);
             brewStatusTxt.rectTransform.offsetMin = Vector2.zero;
             brewStatusTxt.rectTransform.offsetMax = Vector2.zero;
 
@@ -2569,18 +2569,18 @@ namespace NightPlatform.Editor
                 var kIcon = CreateImage(kettleGo.transform, "KettleIcon", Color.white, kettleIconSp);
                 kIcon.raycastTarget = false;
                 kIcon.preserveAspect = true;
-                kIcon.rectTransform.anchorMin = new Vector2(0.14f, 0.34f);
-                kIcon.rectTransform.anchorMax = new Vector2(0.86f, 0.94f);
+                kIcon.rectTransform.anchorMin = new Vector2(0.16f, 0.42f);
+                kIcon.rectTransform.anchorMax = new Vector2(0.84f, 0.95f);
                 kIcon.rectTransform.offsetMin = Vector2.zero;
                 kIcon.rectTransform.offsetMax = Vector2.zero;
             }
-            var kettleLbl = CreateText(kettleGo.transform, "Label", "♨ Кипяток", 15, FontStyle.Bold, ColCream, TextAnchor.MiddleCenter);
+            var kettleLbl = CreateText(kettleGo.transform, "Label", "♨ Кипяток", 14, FontStyle.Bold, ColCream, TextAnchor.MiddleCenter);
             kettleLbl.raycastTarget = false;
             kettleLbl.resizeTextForBestFit = true;
             kettleLbl.resizeTextMinSize = 10;
-            kettleLbl.resizeTextMaxSize = 15;
-            kettleLbl.rectTransform.anchorMin = new Vector2(0.04f, 0.03f);
-            kettleLbl.rectTransform.anchorMax = new Vector2(0.96f, 0.36f);
+            kettleLbl.resizeTextMaxSize = 14;
+            kettleLbl.rectTransform.anchorMin = new Vector2(0.04f, 0.02f);
+            kettleLbl.rectTransform.anchorMax = new Vector2(0.96f, 0.34f);
             kettleLbl.rectTransform.offsetMin = Vector2.zero;
             kettleLbl.rectTransform.offsetMax = Vector2.zero;
 

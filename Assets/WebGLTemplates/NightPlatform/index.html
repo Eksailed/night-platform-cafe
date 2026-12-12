@@ -3,9 +3,12 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#120b09" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Ночной перрон — Уютная кофейня у ночного вокзала</title>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     html, body {
       width: 100%; height: 100%; overflow: hidden;
       background: radial-gradient(circle at 50% 35%, #23160f 0%, #0d0a0c 100%);
@@ -18,7 +21,8 @@
     #stage {
       position: relative;
       width: 100vw;
-      height: 100vh;
+      height: 100dvh;
+      padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -26,11 +30,12 @@
     #unity-canvas {
       width: 100%;
       height: 100%;
-      max-width: calc(100vh * 16 / 9);
+      max-width: calc(100dvh * 16 / 9);
       max-height: calc(100vw * 9 / 16);
       background: #100c0d;
       box-shadow: 0 20px 60px rgba(0,0,0,0.75);
       display: block;
+      touch-action: none;
     }
     #loading-overlay {
       position: absolute;
@@ -45,7 +50,7 @@
     }
     #loading-overlay.hidden { opacity: 0; pointer-events: none; }
     .journal-card {
-      padding: 36px 48px;
+      padding: 32px 40px;
       border: 2px solid #c99b4a;
       border-radius: 14px;
       background: linear-gradient(180deg, #2d1c12 0%, #1d120c 100%);
@@ -62,7 +67,7 @@
       margin-bottom: 10px;
     }
     h1 {
-      font-size: 32px;
+      font-size: clamp(24px, 5vw, 32px);
       color: #fae8c8;
       margin-bottom: 8px;
       font-weight: 700;
@@ -94,8 +99,8 @@
     }
     #fullscreen-btn {
       position: absolute;
-      right: 14px;
-      bottom: 14px;
+      right: calc(14px + env(safe-area-inset-right, 0px));
+      bottom: calc(14px + env(safe-area-inset-bottom, 0px));
       z-index: 10;
       padding: 8px 14px;
       border-radius: 8px;
@@ -107,6 +112,33 @@
       backdrop-filter: blur(4px);
     }
     #fullscreen-btn:hover { background: rgba(66, 41, 24, 0.94); }
+    #rotate-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgba(14, 9, 7, 0.92);
+      backdrop-filter: blur(6px);
+    }
+    #rotate-overlay.visible { display: flex; }
+    .rotate-icon {
+      font-size: 40px;
+      margin-bottom: 12px;
+      color: #f0c05a;
+    }
+    .rotate-dismiss {
+      margin-top: 18px;
+      padding: 10px 20px;
+      border-radius: 8px;
+      border: 1px solid #c99b4a;
+      background: rgba(84, 52, 26, 0.85);
+      color: #fae8c8;
+      font-size: 14px;
+      cursor: pointer;
+    }
   </style>
 </head>
 <body>
@@ -122,6 +154,15 @@
         <div id="progress-text">Разогреваем эспрессо-машину… 0%</div>
       </div>
     </div>
+    <div id="rotate-overlay" role="dialog" aria-modal="true">
+      <div class="journal-card">
+        <div class="rotate-icon">📱 ↻</div>
+        <div class="tag">Совет для телефона</div>
+        <h1>Поверните экран</h1>
+        <div class="subtitle">Кофейня и стойка бариста рассчитаны на горизонтальный формат — так удобнее варить кофе и рисовать латте-арт.</div>
+        <button id="rotate-dismiss-btn" class="rotate-dismiss" type="button">Продолжить вертикально</button>
+      </div>
+    </div>
   </div>
   <script src="Build/{{{ LOADER_FILENAME }}}"></script>
   <script>
@@ -131,19 +172,64 @@
       const barFill = document.getElementById("bar-fill");
       const progressText = document.getElementById("progress-text");
       const fsBtn = document.getElementById("fullscreen-btn");
+      const rotateOverlay = document.getElementById("rotate-overlay");
+      const rotateDismissBtn = document.getElementById("rotate-dismiss-btn");
+
+      // Mobile Web: hide fullscreen button if unsupported (e.g. iOS Safari)
+      const stageEl = document.getElementById("stage");
+      const canFullscreen = !!(stageEl.requestFullscreen || stageEl.webkitRequestFullscreen);
+      if (!canFullscreen) {
+        fsBtn.style.display = "none";
+      }
+
+      // Mobile Web: portrait orientation hint for touch devices (dismissible)
+      let rotateDismissed = false;
+      const isCoarsePointer = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+      function updateOrientationHint() {
+        if (!isCoarsePointer || rotateDismissed) {
+          rotateOverlay.classList.remove("visible");
+          return;
+        }
+        const isPortrait = window.innerHeight > window.innerWidth * 1.05;
+        rotateOverlay.classList.toggle("visible", isPortrait);
+      }
+      rotateDismissBtn.addEventListener("click", function () {
+        rotateDismissed = true;
+        rotateOverlay.classList.remove("visible");
+      });
+      window.addEventListener("resize", updateOrientationHint);
+      window.addEventListener("orientationchange", updateOrientationHint);
+      updateOrientationHint();
+
+      // Mobile Web: unlock WebAudio AudioContext on first user gesture
+      const trackedAudioContexts = [];
+      const OrigAudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (OrigAudioCtx) {
+        const WrappedAudioCtx = function (...args) {
+          const ctx = new OrigAudioCtx(...args);
+          trackedAudioContexts.push(ctx);
+          return ctx;
+        };
+        WrappedAudioCtx.prototype = OrigAudioCtx.prototype;
+        if (window.AudioContext) window.AudioContext = WrappedAudioCtx;
+        if (window.webkitAudioContext) window.webkitAudioContext = WrappedAudioCtx;
+      }
+      function unlockAllAudio() {
+        for (let i = 0; i < trackedAudioContexts.length; i++) {
+          const ctx = trackedAudioContexts[i];
+          if (ctx && ctx.state === "suspended") {
+            ctx.resume().catch(function () {});
+          }
+        }
+      }
+      window.addEventListener("pointerdown", unlockAllAudio, { passive: true });
+      window.addEventListener("touchstart", unlockAllAudio, { passive: true });
+      window.addEventListener("keydown", unlockAllAudio, { passive: true });
 
       const config = {
         dataUrl: "Build/{{{ DATA_FILENAME }}}",
         frameworkUrl: "Build/{{{ FRAMEWORK_FILENAME }}}",
-#if USE_WASM
         codeUrl: "Build/{{{ CODE_FILENAME }}}",
-#endif
-#if MEMORY_FILENAME
-        memoryUrl: "Build/{{{ MEMORY_FILENAME }}}",
-#endif
-#if SYMBOLS_FILENAME
-        symbolsUrl: "Build/{{{ SYMBOLS_FILENAME }}}",
-#endif
         streamingAssetsUrl: "StreamingAssets",
         companyName: "{{{ COMPANY_NAME }}}",
         productName: "{{{ PRODUCT_NAME }}}",
@@ -157,10 +243,16 @@
       }).then(function (unityInstance) {
         overlay.classList.add("hidden");
         fsBtn.addEventListener("click", function () {
-          unityInstance.SetFullscreen(1);
+          if (!document.fullscreenElement) {
+            if (stageEl.requestFullscreen) stageEl.requestFullscreen().catch(function () {});
+            else if (stageEl.webkitRequestFullscreen) stageEl.webkitRequestFullscreen();
+          } else if (document.exitFullscreen) {
+            document.exitFullscreen().catch(function () {});
+          }
         });
       }).catch(function (err) {
-        progressText.textContent = "Ошибка загрузки: " + err;
+        progressText.textContent = "Ошибка запуска: " + err;
+        console.error(err);
       });
     })();
   </script>

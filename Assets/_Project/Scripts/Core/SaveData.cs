@@ -28,6 +28,90 @@ namespace NightPlatform.Core
     }
 
     [Serializable]
+    public class BaristaCareerStats
+    {
+        public int totalDrinksServed;
+        public int totalPerfectBrews;
+        public int totalLatteArtServed;
+        public int totalCombosCompleted;
+        public int totalQuestsCompleted;
+        public int totalShiftEventsCompleted;
+        public int totalCoinsEarned;
+        public int bestStreak;
+        public int currentStreak;
+        public int highestNightReached = 1;
+        public int bestShiftRevenue;
+        public List<StringIntPair> drinkServeCounts = new List<StringIntPair>();
+        public List<string> unlockedAchievementIds = new List<string>();
+
+        public void EnsureInitialized()
+        {
+            if (totalDrinksServed < 0)
+            {
+                totalDrinksServed = 0;
+            }
+
+            if (totalPerfectBrews < 0)
+            {
+                totalPerfectBrews = 0;
+            }
+
+            if (totalLatteArtServed < 0)
+            {
+                totalLatteArtServed = 0;
+            }
+
+            if (totalCombosCompleted < 0)
+            {
+                totalCombosCompleted = 0;
+            }
+
+            if (totalQuestsCompleted < 0)
+            {
+                totalQuestsCompleted = 0;
+            }
+
+            if (totalShiftEventsCompleted < 0)
+            {
+                totalShiftEventsCompleted = 0;
+            }
+
+            if (totalCoinsEarned < 0)
+            {
+                totalCoinsEarned = 0;
+            }
+
+            if (bestStreak < 0)
+            {
+                bestStreak = 0;
+            }
+
+            if (currentStreak < 0)
+            {
+                currentStreak = 0;
+            }
+
+            if (bestStreak < currentStreak)
+            {
+                bestStreak = currentStreak;
+            }
+
+            if (highestNightReached < 1)
+            {
+                highestNightReached = 1;
+            }
+
+            if (bestShiftRevenue < 0)
+            {
+                bestShiftRevenue = 0;
+            }
+
+            drinkServeCounts ??= new List<StringIntPair>();
+            unlockedAchievementIds ??= new List<string>();
+        }
+    }
+
+    [Serializable]
     public class SaveData
     {
         public const int CurrentVersion = 1;
@@ -48,6 +132,7 @@ namespace NightPlatform.Core
         public bool hasInitializedStocks = false;
         public string selectedVinylId = DefaultVinylId;
         public SaveSettings settings = new SaveSettings();
+        public BaristaCareerStats careerStats = new BaristaCareerStats();
 
         public static SaveData CreateDefault()
         {
@@ -99,6 +184,9 @@ namespace NightPlatform.Core
             settings.musicVolume = Mathf.Clamp01(settings.musicVolume);
             settings.ambientVolume = Mathf.Clamp01(settings.ambientVolume);
             settings.sfxVolume = Mathf.Clamp01(settings.sfxVolume);
+
+            careerStats ??= new BaristaCareerStats();
+            careerStats.EnsureInitialized();
         }
 
         public Dictionary<string, int> GetStoryStagesDictionary()

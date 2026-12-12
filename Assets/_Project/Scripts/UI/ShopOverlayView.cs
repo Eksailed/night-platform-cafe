@@ -1324,7 +1324,20 @@ namespace NightPlatform.UI
 
             string bonusText = BuildBonusPillText(upgrade);
             if (!string.IsNullOrEmpty(bonusText))
-                BuildBonusPill(headerRow.transform, bonusText, useParchmentCard, font, 14);
+            {
+                var bonusRow = new GameObject("BonusRow", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
+                bonusRow.transform.SetParent(bodyGo.transform, false);
+                var bonusRowLe = bonusRow.GetComponent<LayoutElement>();
+                bonusRowLe.minHeight = 22f;
+                bonusRowLe.preferredHeight = 24f;
+                var bonusHlg = bonusRow.GetComponent<HorizontalLayoutGroup>();
+                bonusHlg.childAlignment = TextAnchor.MiddleLeft;
+                bonusHlg.childControlWidth = true;
+                bonusHlg.childControlHeight = true;
+                bonusHlg.childForceExpandWidth = false;
+                bonusHlg.childForceExpandHeight = false;
+                BuildBonusPill(bonusRow.transform, bonusText, useParchmentCard, font, 13);
+            }
 
             // Description
             var descGo = new GameObject("Desc", typeof(RectTransform), typeof(Text), typeof(LayoutElement));

@@ -172,19 +172,21 @@ namespace NightPlatform.Shift
             return _slotPatienceTrackers[slotIndex];
         }
 
-        public void Tick(float deltaTime)
+        public void Tick(float deltaTime, float patienceDrainScale = 1f)
         {
             if (IsNightCompleted || deltaTime <= 0f)
             {
                 return;
             }
 
+            float patienceDt = deltaTime * (patienceDrainScale < 0.1f ? 0.1f : patienceDrainScale);
+
             // Tick patience independently for all guests already at the counter before spawning any new guest this frame.
             for (int i = 0; i < _counterCapacity; i++)
             {
                 if (_counterSlots[i] != null)
                 {
-                    _slotPatienceTrackers[i].Tick(deltaTime, Clock.IsPaused);
+                    _slotPatienceTrackers[i].Tick(patienceDt, Clock.IsPaused);
                 }
             }
 

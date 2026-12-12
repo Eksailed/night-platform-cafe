@@ -158,6 +158,18 @@ namespace NightPlatform.UI
                 iceToggleButton.onClick.AddListener(() => OnIceToggled?.Invoke());
             if (hotWaterKettleButton != null)
             {
+                Transform kettleIconTr = hotWaterKettleButton.transform.Find("KettleIcon");
+                if (kettleIconTr is RectTransform kIconRt)
+                {
+                    kIconRt.anchorMin = new Vector2(0.16f, 0.42f);
+                    kIconRt.anchorMax = new Vector2(0.84f, 0.95f);
+                }
+                if (hotWaterKettleLabel != null)
+                {
+                    hotWaterKettleLabel.rectTransform.anchorMin = new Vector2(0.04f, 0.02f);
+                    hotWaterKettleLabel.rectTransform.anchorMax = new Vector2(0.96f, 0.34f);
+                    hotWaterKettleLabel.resizeTextMaxSize = 14;
+                }
                 hotWaterKettleButton.onClick.AddListener(() =>
                 {
                     ResolveCraftAnimator();

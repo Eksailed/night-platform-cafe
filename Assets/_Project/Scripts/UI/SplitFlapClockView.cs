@@ -11,7 +11,7 @@ namespace NightPlatform.UI
     public class SplitFlapClockView : MonoBehaviour
     {
         private const int DigitCount = 4;
-        private const float FlipDurationSeconds = 0.14f;
+        private const float FlipDurationSeconds = 0.11f;
 
         private static readonly string[] DigitStrings =
         {
@@ -107,7 +107,7 @@ namespace NightPlatform.UI
                 {
                     float progress = 1f - (_flipTimers[i] / FlipDurationSeconds);
                     float flipDip = Mathf.Sin(progress * Mathf.PI);
-                    float scaleY = Mathf.Lerp(1f, 0.14f, flipDip);
+                    float scaleY = Mathf.Lerp(1f, 0.58f, flipDip);
                     tile.localScale = new Vector3(1f, scaleY, 1f);
                 }
             }

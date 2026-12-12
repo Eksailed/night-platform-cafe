@@ -192,6 +192,7 @@ namespace NightPlatform.Editor
             }
 
             ApplyBundledFontToScenes();
+            EnsureJournalSpritesImported();
             OptimizeAssetsForWebGL();
 
             PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Brotli;
@@ -289,6 +290,50 @@ namespace NightPlatform.Editor
             }
 
             Debug.Log($"[NightPlatform][Font] Applied bundled Cyrillic font '{bundledFont.name}' to {totalUpdated} scene Text component(s).");
+        }
+
+        private static void EnsureJournalSpritesImported()
+        {
+            const string folder = "Assets/_Project/Resources/UI/Journal";
+            if (!AssetDatabase.IsValidFolder(folder))
+                return;
+
+            string[] guids = AssetDatabase.FindAssets("t:Texture2D", new[] { folder });
+            int updated = 0;
+            for (int i = 0; i < guids.Length; i++)
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guids[i]);
+                var importer = AssetImporter.GetAtPath(path) as TextureImporter;
+                if (importer == null) continue;
+
+                int maxSize = path.Contains("cork_board") ? 1024 : 512;
+                var webSettings = importer.GetPlatformTextureSettings("WebGL");
+                bool alreadyGood =
+                    importer.textureType == TextureImporterType.Sprite &&
+                    importer.spriteImportMode == SpriteImportMode.Single &&
+                    importer.alphaIsTransparency &&
+                    webSettings.overridden &&
+                    webSettings.maxTextureSize == maxSize;
+
+                if (alreadyGood) continue;
+
+                importer.textureType = TextureImporterType.Sprite;
+                importer.spriteImportMode = SpriteImportMode.Single;
+                importer.alphaIsTransparency = true;
+                importer.mipmapEnabled = false;
+                webSettings.name = "WebGL";
+                webSettings.overridden = true;
+                webSettings.maxTextureSize = maxSize;
+                webSettings.textureCompression = TextureImporterCompression.Compressed;
+                webSettings.crunchedCompression = true;
+                webSettings.compressionQuality = 75;
+                importer.SetPlatformTextureSettings(webSettings);
+                importer.SaveAndReimport();
+                updated++;
+            }
+
+            if (updated > 0)
+                Debug.Log($"[NightPlatform][Build] Imported {updated} Option 3 Journal UI sprite(s) as Sprite (2D and UI).");
         }
 
         private static void OptimizeAssetsForWebGL()
