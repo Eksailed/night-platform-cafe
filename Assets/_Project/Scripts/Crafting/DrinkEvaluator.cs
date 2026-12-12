@@ -12,6 +12,8 @@ namespace NightPlatform.Crafting
         public int BasePrice;
         public float OrderTipMultiplier;
         public float QualityTipBonus;
+        public float LatteArtTipBonus;
+        public float GrindBonusTip;
         public bool PastryMatched;
         public int PastryBonusPrice;
         public FlavorProfile ActualFlavor;
@@ -24,6 +26,11 @@ namespace NightPlatform.Crafting
         public const float MismatchPriceRatio = 0.60f;
         public const float PerfectBrewTipBonus = 0.15f;
         public const float PerfectFoamTipBonus = 0.08f;
+        public const float MinLatteArtScoreForTip = 0.45f;
+        public const float MinLatteArtTipBonus = 0.12f;
+        public const float FullLatteArtTipScoreThreshold = 0.88f;
+        public const float MaxLatteArtTipBonus = 0.30f;
+        public const float FineGrindMasteryTipBonus = 0.06f;
         public const int DefaultPastryBonusPrice = 55;
         public const int DefaultFallbackBasePrice = 120;
         public const int CloseFlavorMaxDistance = 3;
@@ -124,6 +131,8 @@ namespace NightPlatform.Crafting
             int finalBasePrice;
             float orderTipMultiplier;
             float qualityTipBonus = 0f;
+            float latteArtTipBonus = 0f;
+            float grindBonusTip = 0f;
 
             switch (tier)
             {
@@ -154,6 +163,21 @@ namespace NightPlatform.Crafting
                 {
                     qualityTipBonus += PerfectFoamTipBonus;
                 }
+
+                latteArtTipBonus = ComputeLatteArtTipBonus(cup);
+                if (latteArtTipBonus > 0f)
+                {
+                    qualityTipBonus += latteArtTipBonus;
+                }
+
+                if (cup.Grind == GrindSetting.Fine
+                    && cup.IsPerfectBrew
+                    && cup.Base != null
+                    && CupState.IsCoffeeBase(cup.Base.id))
+                {
+                    grindBonusTip = FineGrindMasteryTipBonus;
+                    qualityTipBonus += grindBonusTip;
+                }
             }
 
             bool pastryMatched = order.wantsPastry && cup.Pastry != null;
@@ -166,10 +190,28 @@ namespace NightPlatform.Crafting
                 BasePrice = finalBasePrice,
                 OrderTipMultiplier = orderTipMultiplier,
                 QualityTipBonus = qualityTipBonus,
+                LatteArtTipBonus = latteArtTipBonus,
+                GrindBonusTip = grindBonusTip,
                 PastryMatched = pastryMatched,
                 PastryBonusPrice = pastryBonusPrice,
                 ActualFlavor = actualFlavor
             };
+        }
+
+        public static float ComputeLatteArtTipBonus(CupState cup)
+        {
+            if (cup == null || !cup.HasLatteArt || cup.LatteArtScore < MinLatteArtScoreForTip)
+            {
+                return 0f;
+            }
+
+            if (cup.LatteArtScore >= FullLatteArtTipScoreThreshold)
+            {
+                return MaxLatteArtTipBonus;
+            }
+
+            float t = Mathf.InverseLerp(MinLatteArtScoreForTip, FullLatteArtTipScoreThreshold, cup.LatteArtScore);
+            return Mathf.Lerp(MinLatteArtTipBonus, MaxLatteArtTipBonus, t);
         }
 
         private static SatisfactionTier EvaluateMoodConstraint(FlavorProfile actual, FlavorConstraint constraint)
