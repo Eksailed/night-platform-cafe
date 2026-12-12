@@ -1661,6 +1661,22 @@ namespace NightPlatform.Editor
             // Layer 1 (BEHIND GLASS): Animated Living Exterior Station Street (Sky/Dawn, Stars, Clouds, Platform, Express Train, Pedestrians, Rain/Snow/Mist, Sunbeams)
             var animatedWindowView = BuildAnimatedExteriorWindow(backdropRoot.transform);
 
+            // Exterior-only sky tint & station fog strictly BEHIND the cutout café windows (NEVER inside the building!)
+            var windowTint = CreateImage(backdropRoot.transform, "WindowTintOverlay", new Color(0.08f, 0.14f, 0.24f, 0.10f), _whiteSprite);
+            windowTint.raycastTarget = false;
+            windowTint.rectTransform.anchorMin = new Vector2(0f, 0.62f);
+            windowTint.rectTransform.anchorMax = new Vector2(1f, 0.94f);
+            windowTint.rectTransform.offsetMin = Vector2.zero;
+            windowTint.rectTransform.offsetMax = Vector2.zero;
+
+            var fogOverlay = CreateImage(backdropRoot.transform, "FogOverlay", new Color(0.76f, 0.82f, 0.88f, 0.26f), _whiteSprite);
+            fogOverlay.raycastTarget = false;
+            fogOverlay.rectTransform.anchorMin = new Vector2(0f, 0.62f);
+            fogOverlay.rectTransform.anchorMax = new Vector2(1f, 0.94f);
+            fogOverlay.rectTransform.offsetMin = Vector2.zero;
+            fogOverlay.rectTransform.offsetMax = Vector2.zero;
+            fogOverlay.gameObject.SetActive(false);
+
             // Layer 2 (INTERIOR FRAME): Seamless Café Interior with Cutout Transparent Glass Panes!
             Sprite cafeRoomSp = GetExterior("bg_cafe_interior_frame")
                 ?? (artSprites.TryGetValue("bg_cafe_unified", out Sprite unifiedBg) && unifiedBg != null
@@ -1677,15 +1693,6 @@ namespace NightPlatform.Editor
             var awShakeSo = new SerializedObject(animatedWindowView);
             awShakeSo.FindProperty("cafeFrameShakeTarget").objectReferenceValue = windowBg.rectTransform;
             awShakeSo.ApplyModifiedPropertiesWithoutUndo();
-
-            var windowTint = CreateImage(backdropRoot.transform, "WindowTintOverlay", new Color(0.08f, 0.14f, 0.24f, 0.10f), _whiteSprite);
-            windowTint.raycastTarget = false;
-            StretchFull(windowTint.rectTransform);
-
-            var fogOverlay = CreateImage(backdropRoot.transform, "FogOverlay", new Color(0.72f, 0.78f, 0.86f, 0.18f), _whiteSprite);
-            fogOverlay.raycastTarget = false;
-            StretchFull(fogOverlay.rectTransform);
-            fogOverlay.gameObject.SetActive(false);
 
             // Transparent dummy CounterBackground so NightAtmosphereView serialized refs stay 100% valid
             var counterBg = CreateImage(backdropRoot.transform, "CounterBackground", Color.clear, _whiteSprite);
