@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Ночной перрон — Уютная кофейня у ночного вокзала</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: radial-gradient(circle at 50% 35%, #23160f 0%, #0d0a0c 100%);
+      color: #f7ebd4;
+      font-family: "Georgia", "Segoe UI", serif;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+    #stage {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #unity-canvas {
+      width: 100%;
+      height: 100%;
+      max-width: calc(100vh * 16 / 9);
+      max-height: calc(100vw * 9 / 16);
+      background: #100c0d;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.75);
+      display: block;
+    }
+    #loading-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 40%, #2a1a11 0%, #120b09 100%);
+      z-index: 20;
+      transition: opacity 0.45s ease;
+    }
+    #loading-overlay.hidden { opacity: 0; pointer-events: none; }
+    .journal-card {
+      padding: 36px 48px;
+      border: 2px solid #c99b4a;
+      border-radius: 14px;
+      background: linear-gradient(180deg, #2d1c12 0%, #1d120c 100%);
+      box-shadow: 0 18px 48px rgba(0,0,0,0.65), inset 0 0 0 1px rgba(255,226,158,0.18);
+      text-align: center;
+      max-width: 460px;
+      width: 88vw;
+    }
+    .tag {
+      font-size: 12px;
+      letter-spacing: 0.24em;
+      color: #d6a554;
+      text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+    h1 {
+      font-size: 32px;
+      color: #fae8c8;
+      margin-bottom: 8px;
+      font-weight: 700;
+    }
+    .subtitle {
+      font-size: 15px;
+      font-style: italic;
+      color: #cbb595;
+      margin-bottom: 24px;
+    }
+    .bar-track {
+      width: 100%;
+      height: 14px;
+      background: #120b08;
+      border: 1px solid #8a642e;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-bottom: 12px;
+    }
+    .bar-fill {
+      width: 0%;
+      height: 100%;
+      background: linear-gradient(90deg, #a86c22 0%, #f0c05a 100%);
+      transition: width 0.15s ease;
+    }
+    #progress-text {
+      font-size: 14px;
+      color: #e6c687;
+    }
+    #fullscreen-btn {
+      position: absolute;
+      right: 14px;
+      bottom: 14px;
+      z-index: 10;
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid #b5853b;
+      background: rgba(34, 21, 14, 0.82);
+      color: #f6e2bc;
+      font-size: 13px;
+      cursor: pointer;
+      backdrop-filter: blur(4px);
+    }
+    #fullscreen-btn:hover { background: rgba(66, 41, 24, 0.94); }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="unity-canvas" tabindex="-1"></canvas>
+    <button id="fullscreen-btn" type="button" title="На весь экран">⛶ Весь экран</button>
+    <div id="loading-overlay">
+      <div class="journal-card">
+        <div class="tag">Станционный журнал · 22:00</div>
+        <h1>Ночной Перрон</h1>
+        <div class="subtitle">«Тёплый кофе и тихие истории между ночными поездами»</div>
+        <div class="bar-track"><div id="bar-fill" class="bar-fill"></div></div>
+        <div id="progress-text">Разогреваем эспрессо-машину… 0%</div>
+      </div>
+    </div>
+  </div>
+  <script src="Build/{{{ LOADER_FILENAME }}}"></script>
+  <script>
+    (function () {
+      const canvas = document.getElementById("unity-canvas");
+      const overlay = document.getElementById("loading-overlay");
+      const barFill = document.getElementById("bar-fill");
+      const progressText = document.getElementById("progress-text");
+      const fsBtn = document.getElementById("fullscreen-btn");
+
+      const config = {
+        dataUrl: "Build/{{{ DATA_FILENAME }}}",
+        frameworkUrl: "Build/{{{ FRAMEWORK_FILENAME }}}",
+#if USE_WASM
+        codeUrl: "Build/{{{ CODE_FILENAME }}}",
+#endif
+#if MEMORY_FILENAME
+        memoryUrl: "Build/{{{ MEMORY_FILENAME }}}",
+#endif
+#if SYMBOLS_FILENAME
+        symbolsUrl: "Build/{{{ SYMBOLS_FILENAME }}}",
+#endif
+        streamingAssetsUrl: "StreamingAssets",
+        companyName: "{{{ COMPANY_NAME }}}",
+        productName: "{{{ PRODUCT_NAME }}}",
+        productVersion: "{{{ PRODUCT_VERSION }}}",
+      };
+
+      createUnityInstance(canvas, config, function (progress) {
+        const pct = Math.round(progress * 100);
+        barFill.style.width = pct + "%";
+        progressText.textContent = "Загружаем ночную смену… " + pct + "%";
+      }).then(function (unityInstance) {
+        overlay.classList.add("hidden");
+        fsBtn.addEventListener("click", function () {
+          unityInstance.SetFullscreen(1);
+        });
+      }).catch(function (err) {
+        progressText.textContent = "Ошибка загрузки: " + err;
+      });
+    })();
+  </script>
+</body>
+</html>

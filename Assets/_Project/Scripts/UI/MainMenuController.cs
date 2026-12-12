@@ -38,7 +38,7 @@ namespace NightPlatform.UI
         {
             ResolveJournalAnimator();
 
-            _hasExistingSave = File.Exists(SaveSystem.DefaultSavePath);
+            _hasExistingSave = SaveSystem.HasSave(SaveSystem.DefaultSavePath);
             _loadedSave = SaveSystem.LoadOrDefault(SaveSystem.DefaultSavePath);
             if (_loadedSave.settings == null)
                 _loadedSave.settings = new SaveSettings();
@@ -61,7 +61,13 @@ namespace NightPlatform.UI
                 newGameButton.onClick.AddListener(OnNewGameClicked);
 
             if (quitButton != null)
+            {
+#if UNITY_WEBGL && !UNITY_EDITOR
+                quitButton.gameObject.SetActive(false);
+#else
                 quitButton.onClick.AddListener(OnQuitClicked);
+#endif
+            }
 
             if (openSettingsButton != null)
                 openSettingsButton.onClick.AddListener(OpenSettings);

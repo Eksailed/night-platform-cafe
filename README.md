@@ -5,8 +5,9 @@
 **Уютный 2D-симулятор ночной кофейни у железнодорожного вокзала (22:00 — 05:00)**  
 *Баланс тактильного крафта напитков (60%) и живых ночных историй пассажиров (40%)*
 
+[![Играть в браузере](https://img.shields.io/badge/▶_Играть_в_браузере-Cloudflare_Workers-F38020?style=for-the-badge&logo=cloudflare&logoColor=white)](https://night-platform-cafe.botshah.workers.dev)
 ![Unity 6](https://img.shields.io/badge/Unity-6000.0.58f2%20(2D%20URP)-222222?style=for-the-badge&logo=unity)
-![Platform](https://img.shields.io/badge/Платформы-Windows%20%7C%20Android%20%7C%20iOS-C9923A?style=for-the-badge)
+![Platform](https://img.shields.io/badge/Платформы-WebGL%20%7C%20Windows%20%7C%20Android%20%7C%20iOS-C9923A?style=for-the-badge)
 ![Language](https://img.shields.io/badge/Язык-Русский-3B6E52?style=for-the-badge)
 ![Guests](https://img.shields.io/badge/Гости-100%20персонажей-8B3A2B?style=for-the-badge)
 ![Recipes](https://img.shields.io/badge/Рецепты-26%20напитков-6E4726?style=for-the-badge)

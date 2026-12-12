@@ -8,8 +8,21 @@ namespace NightPlatform.Core
     public static class SaveSystem
     {
         public const string DefaultFileName = "night_platform_save.json";
+        private const string WebGlPrefsKey = "night_platform_save_v1";
 
         public static string DefaultSavePath => Path.Combine(Application.persistentDataPath, DefaultFileName);
+
+        public static bool HasSave(string path = null)
+        {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            if (string.IsNullOrEmpty(path) || string.Equals(path, DefaultSavePath, StringComparison.Ordinal))
+            {
+                return PlayerPrefs.HasKey(WebGlPrefsKey) && !string.IsNullOrWhiteSpace(PlayerPrefs.GetString(WebGlPrefsKey, string.Empty));
+            }
+#endif
+            string targetPath = ResolvePath(path);
+            return File.Exists(targetPath);
+        }
 
         public static void Save(SaveData data, string path = null)
         {
@@ -17,6 +30,16 @@ namespace NightPlatform.Core
             SaveData payload = data ?? SaveData.CreateDefault();
             payload.EnsureInitialized();
             payload.saveVersion = SaveData.CurrentVersion;
+            string json = JsonUtility.ToJson(payload, true);
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+            if (string.IsNullOrEmpty(path) || string.Equals(path, DefaultSavePath, StringComparison.Ordinal))
+            {
+                PlayerPrefs.SetString(WebGlPrefsKey, json);
+                PlayerPrefs.Save();
+                return;
+            }
+#endif
 
             string directory = Path.GetDirectoryName(targetPath);
             if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
@@ -24,7 +47,6 @@ namespace NightPlatform.Core
                 Directory.CreateDirectory(directory);
             }
 
-            string json = JsonUtility.ToJson(payload, true);
             string tempPath = targetPath + ".tmp";
 
             File.WriteAllText(tempPath, json, Encoding.UTF8);
@@ -49,6 +71,13 @@ namespace NightPlatform.Core
 
         public static SaveData LoadOrDefault(string path = null)
         {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            if (string.IsNullOrEmpty(path) || string.Equals(path, DefaultSavePath, StringComparison.Ordinal))
+            {
+                string webJson = PlayerPrefs.GetString(WebGlPrefsKey, string.Empty);
+                return ParseOrDefault(webJson);
+            }
+#endif
             string targetPath = ResolvePath(path);
             if (!File.Exists(targetPath))
             {
@@ -58,11 +87,21 @@ namespace NightPlatform.Core
             try
             {
                 string json = File.ReadAllText(targetPath, Encoding.UTF8);
-                if (string.IsNullOrWhiteSpace(json))
-                {
-                    return SaveData.CreateDefault();
-                }
+                return ParseOrDefault(json);
+            }
+            catch (Exception)
+            {
+                return SaveData.CreateDefault();
+            }
+        }
 
+        private static SaveData ParseOrDefault(string json)
+        {
+            if (string.IsNullOrWhiteSpace(json))
+                return SaveData.CreateDefault();
+
+            try
+            {
                 string trimmed = json.Trim();
                 if (!trimmed.StartsWith("{", StringComparison.Ordinal)
                     || !trimmed.EndsWith("}", StringComparison.Ordinal))
@@ -72,9 +111,7 @@ namespace NightPlatform.Core
 
                 SaveData loaded = JsonUtility.FromJson<SaveData>(trimmed);
                 if (loaded == null)
-                {
                     return SaveData.CreateDefault();
-                }
 
                 loaded.EnsureInitialized();
                 return loaded;
@@ -87,6 +124,14 @@ namespace NightPlatform.Core
 
         public static void DeleteSave(string path = null)
         {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            if (string.IsNullOrEmpty(path) || string.Equals(path, DefaultSavePath, StringComparison.Ordinal))
+            {
+                PlayerPrefs.DeleteKey(WebGlPrefsKey);
+                PlayerPrefs.Save();
+                return;
+            }
+#endif
             string targetPath = ResolvePath(path);
             string tempPath = targetPath + ".tmp";
 

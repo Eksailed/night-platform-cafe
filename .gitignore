@@ -73,3 +73,8 @@ crashlytics-build.properties
 # OS junk
 .DS_Store
 Thumbs.db
+
+# Cloudflare WebGL deploy staging
+/cloudflare-web/dist/
+/cloudflare-web/.wrangler/
+/cloudflare-web/node_modules/

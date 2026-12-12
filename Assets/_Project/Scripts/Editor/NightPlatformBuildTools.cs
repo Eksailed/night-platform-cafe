@@ -21,6 +21,8 @@ namespace NightPlatform.Editor
         private const string CafeScenePath = "Assets/_Project/Scenes/Cafe.unity";
         private const string WindowsBuildDirectory = "Builds/Windows";
         private const string WindowsBuildOutputPath = WindowsBuildDirectory + "/NightPlatformCafe.exe";
+        private const string WebGLBuildDirectory = "Builds/WebGL";
+        private const long CloudflareMaxAssetBytes = 25L * 1024L * 1024L;
 
         private const string ProductName = "Ночной перрон";
         private const string CompanyName = "NightPlatform";
@@ -157,6 +159,181 @@ namespace NightPlatform.Editor
                 if (Application.isBatchMode)
                     EditorApplication.Exit(1);
             }
+        }
+
+        [MenuItem("NightPlatform/Build/Build WebGL (Cloudflare)")]
+        public static void BuildWebGLFromBatchMode()
+        {
+            ConfigurePlayerSettings();
+
+            var missingScenes = new List<string>();
+            if (!SceneExists(MainMenuScenePath)) missingScenes.Add(MainMenuScenePath);
+            if (!SceneExists(CafeScenePath)) missingScenes.Add(CafeScenePath);
+
+            if (missingScenes.Count > 0)
+            {
+                Debug.LogError(
+                    $"[NightPlatform][Build] Cannot build WebGL. Missing required scene(s): {string.Join(", ", missingScenes)}");
+                if (Application.isBatchMode)
+                    EditorApplication.Exit(1);
+                return;
+            }
+
+            if (!BuildPipeline.IsBuildTargetSupported(BuildTargetGroup.WebGL, BuildTarget.WebGL))
+            {
+                Debug.LogError(
+                    "[NightPlatform][Build] WebGL Build Support module is not installed for this Unity Editor! " +
+                    "Install UnitySetup-WebGL-Support-for-Editor-6000.0.58f2.exe first.");
+                if (Application.isBatchMode)
+                    EditorApplication.Exit(1);
+                return;
+            }
+
+            OptimizeAssetsForWebGL();
+
+            PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Brotli;
+            PlayerSettings.WebGL.decompressionFallback = true;
+            PlayerSettings.WebGL.dataCaching = true;
+            PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.None;
+            PlayerSettings.WebGL.template = "PROJECT:NightPlatform";
+            PlayerSettings.SetManagedStrippingLevel(NamedBuildTarget.WebGL, ManagedStrippingLevel.Medium);
+
+            if (Directory.Exists(WebGLBuildDirectory))
+                Directory.Delete(WebGLBuildDirectory, true);
+            Directory.CreateDirectory(WebGLBuildDirectory);
+
+            var options = new BuildPlayerOptions
+            {
+                scenes = new[] { MainMenuScenePath, CafeScenePath },
+                locationPathName = WebGLBuildDirectory,
+                target = BuildTarget.WebGL,
+                options = BuildOptions.None
+            };
+
+            BuildReport report = BuildPipeline.BuildPlayer(options);
+            BuildSummary summary = report.summary;
+
+            double sizeMb = summary.totalSize / (1024d * 1024d);
+            string summaryMessage =
+                $"[NightPlatform][Build] WebGL (Cloudflare) build finished: " +
+                $"result={summary.result}, output='{summary.outputPath}', " +
+                $"totalSize={sizeMb:F2} MB ({summary.totalSize} bytes), " +
+                $"totalTime={summary.totalTime.TotalSeconds:F1}s, " +
+                $"errors={summary.totalErrors}, warnings={summary.totalWarnings}.";
+
+            if (summary.result == BuildResult.Succeeded)
+            {
+                WriteCloudflareHeadersFile(WebGLBuildDirectory);
+                AuditCloudflareAssetLimits(WebGLBuildDirectory);
+                Debug.Log(summaryMessage);
+            }
+            else
+            {
+                Debug.LogError(summaryMessage);
+                if (Application.isBatchMode)
+                    EditorApplication.Exit(1);
+            }
+        }
+
+        private static void OptimizeAssetsForWebGL()
+        {
+            // Apply WebGL-only compression overrides (keeps Windows Standalone 100% lossless!)
+            string[] audioGuids = AssetDatabase.FindAssets("t:AudioClip", new[] { "Assets/_Project/Audio" });
+            int audioUpdated = 0;
+            for (int i = 0; i < audioGuids.Length; i++)
+            {
+                string path = AssetDatabase.GUIDToAssetPath(audioGuids[i]);
+                var importer = AssetImporter.GetAtPath(path) as AudioImporter;
+                if (importer == null) continue;
+
+                bool isLoop = path.Contains("/Music/") || path.Contains("/Ambient/");
+                var settings = new AudioImporterSampleSettings
+                {
+                    loadType = isLoop ? AudioClipLoadType.CompressedInMemory : AudioClipLoadType.DecompressOnLoad,
+                    compressionFormat = AudioCompressionFormat.Vorbis,
+                    quality = isLoop ? 0.55f : 0.65f,
+                    sampleRateSetting = AudioSampleRateSetting.OverrideSampleRate,
+                    sampleRateOverride = 22050
+                };
+                if (importer.SetOverrideSampleSettings("WebGL", settings))
+                {
+                    importer.SaveAndReimport();
+                    audioUpdated++;
+                }
+            }
+
+            string[] texGuids = AssetDatabase.FindAssets("t:Texture2D", new[] { "Assets/_Project/Art" });
+            int texUpdated = 0;
+            for (int i = 0; i < texGuids.Length; i++)
+            {
+                string path = AssetDatabase.GUIDToAssetPath(texGuids[i]);
+                var importer = AssetImporter.GetAtPath(path) as TextureImporter;
+                if (importer == null) continue;
+
+                int maxSize = 512;
+                if (path.Contains("/Exterior/") || path.Contains("bg_"))
+                    maxSize = 1024;
+                else if (path.Contains("/Icons/") || path.Contains("/Drinks/"))
+                    maxSize = 256;
+
+                var webSettings = importer.GetPlatformTextureSettings("WebGL");
+                webSettings.name = "WebGL";
+                webSettings.overridden = true;
+                webSettings.maxTextureSize = maxSize;
+                webSettings.textureCompression = TextureImporterCompression.Compressed;
+                webSettings.crunchedCompression = true;
+                webSettings.compressionQuality = 65;
+                importer.SetPlatformTextureSettings(webSettings);
+                importer.SaveAndReimport();
+                texUpdated++;
+            }
+
+            Debug.Log($"[NightPlatform][Build] Applied WebGL-only asset compression overrides: audio={audioUpdated}, textures={texUpdated}.");
+        }
+
+        private static void WriteCloudflareHeadersFile(string webGlDir)
+        {
+            string headersPath = Path.Combine(webGlDir, "_headers");
+            string content =
+                "/Build/*.wasm.br\n" +
+                "  Content-Encoding: br\n" +
+                "  Content-Type: application/wasm\n" +
+                "  Cache-Control: public, max-age=31536000, immutable\n\n" +
+                "/Build/*.data.br\n" +
+                "  Content-Encoding: br\n" +
+                "  Content-Type: application/octet-stream\n" +
+                "  Cache-Control: public, max-age=31536000, immutable\n\n" +
+                "/Build/*.framework.js.br\n" +
+                "  Content-Encoding: br\n" +
+                "  Content-Type: application/javascript; charset=utf-8\n" +
+                "  Cache-Control: public, max-age=31536000, immutable\n\n" +
+                "/Build/*.js.br\n" +
+                "  Content-Encoding: br\n" +
+                "  Content-Type: application/javascript; charset=utf-8\n" +
+                "  Cache-Control: public, max-age=31536000, immutable\n";
+            File.WriteAllText(headersPath, content, new UTF8Encoding(false));
+        }
+
+        private static void AuditCloudflareAssetLimits(string webGlDir)
+        {
+            string[] files = Directory.GetFiles(webGlDir, "*", SearchOption.AllDirectories);
+            bool anyOver = false;
+            for (int i = 0; i < files.Length; i++)
+            {
+                var fi = new FileInfo(files[i]);
+                double mb = fi.Length / (1024d * 1024d);
+                if (fi.Length > CloudflareMaxAssetBytes)
+                {
+                    anyOver = true;
+                    Debug.LogWarning($"[NightPlatform][Cloudflare] File exceeds 25 MiB Static Asset limit: {fi.Name} ({mb:F2} MiB)");
+                }
+                else if (mb >= 1.0)
+                {
+                    Debug.Log($"[NightPlatform][Cloudflare] Asset OK (< 25 MiB): {fi.Name} ({mb:F2} MiB)");
+                }
+            }
+            if (!anyOver)
+                Debug.Log("[NightPlatform][Cloudflare] All WebGL build files are under Cloudflare's 25 MiB Static Asset limit!");
         }
 
         [MenuItem("NightPlatform/Verify Project Integrity")]
