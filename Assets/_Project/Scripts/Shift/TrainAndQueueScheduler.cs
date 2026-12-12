@@ -393,7 +393,8 @@ namespace NightPlatform.Shift
                             availability,
                             allRecipes,
                             rng,
-                            genericCustomer);
+                            genericCustomer,
+                            config.nightNumber);
 
                         genericTickets.Add(new ActiveGuestTicket
                         {
@@ -603,7 +604,14 @@ namespace NightPlatform.Shift
             ticket.SlotIndex = slotIndex;
             ticket.PatienceTracker = _slotPatienceTrackers[slotIndex];
             _counterSlots[slotIndex] = ticket;
-            _slotPatienceTrackers[slotIndex].StartForWithMultiplier(ticket.Patience, patienceMultiplier);
+
+            float effectiveMultiplier = patienceMultiplier;
+            if (ticket.Order != null && ticket.Order.IsGroupOrder)
+            {
+                effectiveMultiplier *= ticket.Order.TotalItemCount >= 3 ? 1.85f : 1.45f;
+            }
+
+            _slotPatienceTrackers[slotIndex].StartForWithMultiplier(ticket.Patience, effectiveMultiplier);
             OnGuestArrivedAtSlot?.Invoke(slotIndex, ticket);
             OnGuestArrivedAtCounter?.Invoke(ticket);
         }

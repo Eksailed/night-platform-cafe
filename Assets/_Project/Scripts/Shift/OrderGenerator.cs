@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 using NightPlatform.Data;
 
 namespace NightPlatform.Shift
@@ -140,7 +141,8 @@ namespace NightPlatform.Shift
             IIngredientAvailability availability,
             IReadOnlyList<RecipeSO> allRecipes,
             System.Random rng,
-            CustomerSO customer = null)
+            CustomerSO customer = null,
+            int nightNumber = 1)
         {
             rng ??= new System.Random();
             GuestPersona persona = GuestSpeechPersona.Resolve(customer);
@@ -150,6 +152,16 @@ namespace NightPlatform.Shift
                 && rng.NextDouble() < 0.30;
 
             List<RecipeSO> unlockedRecipes = FilterUnlockedRecipes(allRecipes, availability);
+
+            if (nightNumber >= 2 && patience != PatienceType.Rushed && unlockedRecipes.Count >= 2)
+            {
+                double groupChance = nightNumber <= 4 ? 0.22 : (nightNumber <= 8 ? 0.28 : 0.34);
+                if (rng.NextDouble() < groupChance)
+                {
+                    return BuildGroupOrder(unlockedRecipes, weather, patience, persona, availability, wantsPastry, nightNumber, rng);
+                }
+            }
+
             bool useDirectRecipe = unlockedRecipes.Count > 0 && rng.NextDouble() < 0.50;
 
             if (useDirectRecipe)
@@ -222,6 +234,134 @@ namespace NightPlatform.Shift
             }
 
             return true;
+        }
+
+        private static OrderSpec BuildGroupOrder(
+            List<RecipeSO> unlockedRecipes,
+            WeatherType weather,
+            PatienceType patience,
+            GuestPersona persona,
+            IIngredientAvailability availability,
+            bool wantsPastryOnLast,
+            int nightNumber,
+            System.Random rng)
+        {
+            int groupSize = nightNumber >= 5 && rng.NextDouble() >= 0.65 ? 3 : 2;
+            var remainingRecipes = new List<RecipeSO>(unlockedRecipes);
+            var items = new List<OrderSpec>(groupSize);
+            var spokenLabels = new List<string>(groupSize);
+            var hintParts = new StringBuilder();
+            hintParts.Append($"Компания ({groupSize}): ");
+
+            for (int i = 0; i < groupSize; i++)
+            {
+                bool itemWantsPastry = wantsPastryOnLast && i == groupSize - 1;
+                OrderSpec itemSpec;
+                string spokenName;
+
+                if (remainingRecipes.Count > 0)
+                {
+                    RecipeSO chosen = PickRecipeForWeather(remainingRecipes, weather, rng);
+                    remainingRecipes.Remove(chosen);
+
+                    string recipeName = string.IsNullOrEmpty(chosen.displayName) ? chosen.id : chosen.displayName;
+                    string itemPrompt = FormatRecipePrompt(recipeName, patience, persona, rng);
+                    if (itemWantsPastry)
+                    {
+                        itemPrompt += FormatPastryAddon(persona);
+                    }
+
+                    itemSpec = OrderSpec.FromRecipe(chosen, itemPrompt, itemWantsPastry);
+                    if (itemWantsPastry)
+                    {
+                        itemSpec.hintSummary = string.IsNullOrEmpty(itemSpec.hintSummary)
+                            ? "Выпечка"
+                            : $"{itemSpec.hintSummary} + Выпечка";
+                    }
+
+                    spokenName = recipeName;
+                }
+                else
+                {
+                    itemSpec = BuildMoodOrder(weather, patience, persona, availability, itemWantsPastry, rng);
+                    spokenName = !string.IsNullOrEmpty(itemSpec.hintSummary)
+                        ? itemSpec.hintSummary
+                        : "напиток по настроению";
+                }
+
+                items.Add(itemSpec);
+                spokenLabels.Add(spokenName);
+
+                if (i > 0)
+                {
+                    hintParts.Append(" · ");
+                }
+
+                string itemHint = !string.IsNullOrEmpty(itemSpec.hintSummary) ? itemSpec.hintSummary : spokenName;
+                hintParts.Append($"{i + 1}. {itemHint}");
+            }
+
+            string prompt = FormatGroupPrompt(spokenLabels, persona, rng);
+            if (wantsPastryOnLast)
+            {
+                prompt += FormatPastryAddon(persona);
+            }
+
+            return OrderSpec.FromGroup(items, prompt, hintParts.ToString());
+        }
+
+        private static string FormatGroupPrompt(List<string> drinkNames, GuestPersona persona, System.Random rng)
+        {
+            int pick = rng.Next(2);
+            if (drinkNames.Count >= 3)
+            {
+                string r1 = drinkNames[0];
+                string r2 = drinkNames[1];
+                string r3 = drinkNames[2];
+
+                switch (persona)
+                {
+                    case GuestPersona.ElderlyWoman:
+                        return pick == 0
+                            ? $"Нас трое в купе не спит, милок — согреешь компанию? Сначала «{r1}», потом «{r2}», и ещё «{r3}»!"
+                            : $"Ох, на всё наше купе беру, родной! Приготовь по очереди: «{r1}», «{r2}» и «{r3}».";
+                    case GuestPersona.ElderlyMan:
+                        return pick == 0
+                            ? $"Нас трое из соседнего вагона вышло, дружок — согреешь компанию? Сначала «{r1}», потом «{r2}», да ещё «{r3}»!"
+                            : $"Большая компания у нас в купе, мастер! Свари-ка по порядку: «{r1}», «{r2}» и «{r3}».";
+                    case GuestPersona.Female:
+                        return pick == 0
+                            ? $"Нас трое из соседнего вагона — согреете нашу компанию? Сначала «{r1}», потом «{r2}», и ещё «{r3}»!"
+                            : $"Решили устроить ночное чаепитие в купе! Можно по очереди «{r1}», «{r2}» и «{r3}»?";
+                    default: // Male
+                        return pick == 0
+                            ? $"Нас трое из соседнего вагона — согреете компанию? Сначала «{r1}», потом «{r2}», и ещё «{r3}»!"
+                            : $"Целое купе проснулось на перегоне! Сделайте по очереди: «{r1}», «{r2}» и «{r3}».";
+                }
+            }
+
+            string d1 = drinkNames.Count > 0 ? drinkNames[0] : "Эспрессо";
+            string d2 = drinkNames.Count > 1 ? drinkNames[1] : "Латте";
+
+            switch (persona)
+            {
+                case GuestPersona.ElderlyWoman:
+                    return pick == 0
+                        ? $"Мы с попутчицей вдвоём в купе едем, милок! Приготовь нам по очереди: «{d1}» и «{d2}», пожалуйста."
+                        : $"На двоих в вагон несу, родной! Свари сначала «{d1}», а следом «{d2}».";
+                case GuestPersona.ElderlyMan:
+                    return pick == 0
+                        ? $"Мы с приятелем вдвоём в купе едем, дружок! Приготовь нам по очереди: «{d1}» и «{d2}»."
+                        : $"Вышел за напитками на двоих, мастер. Свари-ка сначала «{d1}», потом «{d2}»!";
+                case GuestPersona.Female:
+                    return pick == 0
+                        ? $"Мы едем вдвоём в купе! Приготовьте нам по очереди: «{d1}» и «{d2}», пожалуйста."
+                        : $"Подруга ждёт в вагоне — возьму на двоих! Сделайте сначала «{d1}», а потом «{d2}».";
+                default: // Male
+                    return pick == 0
+                        ? $"Мы едем вдвоём в купе! Приготовьте нам по очереди: «{d1}» и «{d2}»."
+                        : $"С попутчиком вышли размяться на перрон. Сделайте нам «{d1}», а следом «{d2}»!";
+            }
         }
 
         private static OrderSpec BuildDirectRecipeOrder(
