@@ -49,6 +49,7 @@ namespace NightPlatform.Core
         [SerializeField] private AudioAtmosphereController audioController;
         [SerializeField] private FloatingFeedbackView floatingFeedbackView;
         [SerializeField] private FirstNightTutorialOverlay tutorialOverlay;
+        [SerializeField] private LatteArtOverlayView latteArtOverlayView;
 
         [Header("Pause Menu Overlay")]
         [SerializeField] private GameObject pauseOverlayRoot;
@@ -65,6 +66,7 @@ namespace NightPlatform.Core
         private WalletService _wallet;
         private ReputationService _reputation;
         private ShopService _shopService;
+        private IngredientStockService _stockService;
         private RecipeBookService _recipeBook;
         private StoryProgressionService _storyService;
         private SaveData _saveData;
@@ -78,6 +80,10 @@ namespace NightPlatform.Core
         private readonly OrderSpec[] _slotOrders = new OrderSpec[TrainAndQueueScheduler.MaxConcurrentCounterGuests];
         private readonly List<string>[] _slotIntroLines = new List<string>[TrainAndQueueScheduler.MaxConcurrentCounterGuests];
         private readonly bool[] _slotNeedsIntro = new bool[TrainAndQueueScheduler.MaxConcurrentCounterGuests];
+        private readonly int[] _slotGroupCompletedCount = new int[TrainAndQueueScheduler.MaxConcurrentCounterGuests];
+        private readonly int[] _slotGroupSubtotal = new int[TrainAndQueueScheduler.MaxConcurrentCounterGuests];
+        private readonly int[] _slotGroupTips = new int[TrainAndQueueScheduler.MaxConcurrentCounterGuests];
+        private readonly int[] _slotGroupMismatchCount = new int[TrainAndQueueScheduler.MaxConcurrentCounterGuests];
         private int _selectedSlotIndex = -1;
         private int _dialogueSlotIndex = -1;
         private readonly List<string> _dialogueQueue = new List<string>();
@@ -100,6 +106,7 @@ namespace NightPlatform.Core
         private const string PauseShop = "shop";
         private const string PauseMenu = "pause_menu";
         private const string PauseDawn = "dawn";
+        private const string PauseLatteArt = "latte_art";
 
         private void Awake()
         {
@@ -110,6 +117,7 @@ namespace NightPlatform.Core
             _wallet = new WalletService();
             _reputation = new ReputationService();
             _shopService = new ShopService(_wallet, allIngredients, allUpgrades);
+            _stockService = new IngredientStockService(allIngredients);
             _recipeBook = new RecipeBookService();
             _storyService = new StoryProgressionService();
             _fallbackRng = new System.Random();
@@ -173,11 +181,22 @@ namespace NightPlatform.Core
                 craftStationView.OnBrewHoldReleased += HandleBrewHoldReleased;
                 craftStationView.OnDumpClicked += HandleDumpCup;
                 craftStationView.OnServeClicked += HandleServeCup;
+                craftStationView.OnGrindChanged += HandleGrindChanged;
+                craftStationView.OnLatteArtClicked += HandleOpenLatteArt;
+            }
+
+            if (latteArtOverlayView != null)
+            {
+                latteArtOverlayView.OnLatteArtCompleted += HandleLatteArtCompleted;
+                latteArtOverlayView.OnLatteArtSkipped += HandleLatteArtSkipped;
             }
 
             if (shopOverlayView != null)
             {
                 shopOverlayView.OnPurchaseRequested += HandlePurchaseUpgrade;
+                shopOverlayView.OnRestockIngredientRequested += HandleRestockIngredient;
+                shopOverlayView.OnRestockAllRequested += HandleRestockAll;
+                shopOverlayView.OnEmergencySupplyRequested += HandleEmergencySupply;
                 shopOverlayView.OnStartShiftClicked += HandleStartShiftFromPrep;
                 shopOverlayView.OnCloseClicked += HandleCloseShopOverlay;
                 shopOverlayView.OnSimplifiedBrewToggled += HandleSimplifiedBrewChanged;
@@ -243,8 +262,15 @@ namespace NightPlatform.Core
                 _saveData.unlockedIngredientIds,
                 _saveData.unlockedUpgradeIds,
                 _saveData.storyRewardIds);
+            _stockService.LoadStocks(
+                _saveData.GetIngredientStocksDictionary(),
+                _shopService,
+                _saveData.hasInitializedStocks);
             _recipeBook.LoadDiscovered(_saveData.discoveredRecipeIds);
             _storyService.LoadStages(_saveData.GetStoryStagesDictionary());
+
+            if (shopOverlayView != null)
+                shopOverlayView.ConfigureSupplies(allIngredients, _stockService);
 
             if (audioController != null)
             {
@@ -265,7 +291,11 @@ namespace NightPlatform.Core
                 atmosphereView.RefreshDecor(_shopService);
 
             if (craftStationView != null)
-                craftStationView.RebuildIngredientButtons(allIngredients, _shopService);
+            {
+                craftStationView.RebuildIngredientButtons(allIngredients, _shopService, _stockService);
+                craftStationView.SetGrindDisplay(_cup.Grind, _shopService.IsUpgradeOwned("equip_grinder_mk2"));
+                craftStationView.SetLatteArtStatus(false, LatteArtPattern.None, 0f);
+            }
 
             if (pauseOverlayRoot != null)
                 pauseOverlayRoot.SetActive(false);
@@ -273,6 +303,8 @@ namespace NightPlatform.Core
                 recipeBookOverlayView.Close();
             if (dawnSummaryView != null)
                 dawnSummaryView.Hide();
+            if (latteArtOverlayView != null)
+                latteArtOverlayView.Close();
         }
 
         private void PersistSaveState()
@@ -289,6 +321,7 @@ namespace NightPlatform.Core
             _saveData.storyRewardIds = new List<string>(_shopService.GetStoryRewardIds());
             _saveData.discoveredRecipeIds = new List<string>(_recipeBook.DiscoveredIds);
             _saveData.SetStoryStages(_storyService.ExportStages());
+            _saveData.SetIngredientStocks(_stockService.ExportStocks());
 
             SaveSystem.Save(_saveData, SaveSystem.DefaultSavePath);
         }
@@ -334,7 +367,9 @@ namespace NightPlatform.Core
 
             if (craftStationView != null)
             {
-                craftStationView.RebuildIngredientButtons(allIngredients, _shopService);
+                craftStationView.RebuildIngredientButtons(allIngredients, _shopService, _stockService);
+                craftStationView.SetGrindDisplay(_cup.Grind, _shopService.IsUpgradeOwned("equip_grinder_mk2"));
+                craftStationView.SetLatteArtStatus(false, LatteArtPattern.None, 0f);
                 craftStationView.SetInteractable(false);
                 craftStationView.RefreshCupVisual(_cup, false);
                 craftStationView.UpdateBrewBar(_brewMiniGame, IsSimplifiedBrewing(), false);
@@ -397,7 +432,9 @@ namespace NightPlatform.Core
 
             if (craftStationView != null)
             {
-                craftStationView.RebuildIngredientButtons(allIngredients, _shopService);
+                craftStationView.RebuildIngredientButtons(allIngredients, _shopService, _stockService);
+                craftStationView.SetGrindDisplay(_cup.Grind, _shopService.IsUpgradeOwned("equip_grinder_mk2"));
+                craftStationView.SetLatteArtStatus(false, LatteArtPattern.None, 0f);
                 craftStationView.SetInteractable(true);
                 craftStationView.RefreshCupVisual(_cup, false);
                 craftStationView.UpdateBrewBar(_brewMiniGame, IsSimplifiedBrewing(), false);
@@ -532,12 +569,29 @@ namespace NightPlatform.Core
                 return;
 
             OrderSpec order = GetSelectedOrder();
+            int completedInGroup = _selectedSlotIndex >= 0 && _selectedSlotIndex < _slotGroupCompletedCount.Length
+                ? _slotGroupCompletedCount[_selectedSlotIndex]
+                : 0;
+            OrderSpec activeSubOrder = GetActiveSubOrderForSlot(_selectedSlotIndex);
+
             string orderLine = order != null && !string.IsNullOrWhiteSpace(order.displayPrompt)
                 ? order.displayPrompt
                 : "Добрый вечер! Согреете чем-нибудь вкусным?";
-            string hint = order != null ? order.hintSummary : string.Empty;
-            if (order != null && order.wantsPastry && !string.IsNullOrEmpty(hint))
-                hint += " + Выпечка";
+
+            string hint;
+            if (order != null && order.IsGroupOrder && activeSubOrder != null)
+            {
+                string subHint = activeSubOrder.hintSummary ?? string.Empty;
+                if (activeSubOrder.wantsPastry && !string.IsNullOrEmpty(subHint) && !subHint.Contains("Выпечка"))
+                    subHint += " + Выпечка";
+                hint = $"Сейчас ({completedInGroup + 1}/{order.TotalItemCount}): {subHint}";
+            }
+            else
+            {
+                hint = order != null ? order.hintSummary : string.Empty;
+                if (order != null && order.wantsPastry && !string.IsNullOrEmpty(hint) && !hint.Contains("Выпечка"))
+                    hint += " + Выпечка";
+            }
 
             CustomerPatienceTracker tracker = _scheduler.GetSlotPatience(_selectedSlotIndex);
 
@@ -550,6 +604,7 @@ namespace NightPlatform.Core
                     orderLine,
                     hint,
                     false);
+                customerCounterView.UpdateGroupOrderProgress(order, completedInGroup);
                 if (tracker != null)
                 {
                     customerCounterView.UpdatePatience(
@@ -564,7 +619,10 @@ namespace NightPlatform.Core
             if (craftStationView != null)
             {
                 craftStationView.SetInteractable(true);
+                craftStationView.RefreshIngredientStocks(_stockService);
+                craftStationView.SetGrindDisplay(_cup.Grind, _shopService.IsUpgradeOwned("equip_grinder_mk2"));
                 craftStationView.RefreshCupVisual(_cup, true);
+                craftStationView.SetLatteArtStatus(_cup.IsEligibleForLatteArt, _cup.LatteArt, _cup.LatteArtScore);
                 craftStationView.UpdateBrewBar(_brewMiniGame, IsSimplifiedBrewing(), _cup.Base != null);
             }
         }
@@ -668,8 +726,23 @@ namespace NightPlatform.Core
             if (_phase != GamePhase.ShiftRunning || _dialoguePhase != DialoguePhase.None || ingredient == null)
                 return;
 
+            if (_stockService != null && !_stockService.HasStock(ingredient.id))
+            {
+                if (audioController != null) audioController.PlayServeChime(SatisfactionTier.Mismatch);
+                if (floatingFeedbackView != null)
+                {
+                    floatingFeedbackView.SpawnBadge(
+                        $"Закончилось: {ingredient.displayName} (откройте «Магазин → Закупка»)",
+                        new Color(0.95f, 0.56f, 0.36f, 1f));
+                }
+                return;
+            }
+
             bool added = _cup.TryAddIngredient(ingredient);
             if (!added) return;
+
+            if (_stockService != null)
+                _stockService.TryConsume(ingredient.id);
 
             if (audioController != null)
                 audioController.PlayIngredientAdd(ingredient);
@@ -683,9 +756,86 @@ namespace NightPlatform.Core
 
             if (craftStationView != null)
             {
+                craftStationView.RefreshIngredientStocks(_stockService);
                 craftStationView.RefreshCupVisual(_cup, GetSelectedTicket() != null);
+                craftStationView.SetLatteArtStatus(_cup.IsEligibleForLatteArt, _cup.LatteArt, _cup.LatteArtScore);
                 craftStationView.UpdateBrewBar(_brewMiniGame, IsSimplifiedBrewing(), _cup.Base != null);
             }
+        }
+
+        private void HandleGrindChanged(GrindSetting grind)
+        {
+            if (_phase != GamePhase.ShiftRunning || _dialoguePhase != DialoguePhase.None || _brewMiniGame.IsHolding)
+                return;
+
+            _cup.SetGrind(grind);
+            if (audioController != null)
+                audioController.PlayGrinder();
+
+            if (craftStationView != null)
+            {
+                craftStationView.SetGrindDisplay(grind, _shopService.IsUpgradeOwned("equip_grinder_mk2"));
+                craftStationView.RefreshCupVisual(_cup, GetSelectedTicket() != null);
+            }
+        }
+
+        private void HandleOpenLatteArt()
+        {
+            if (_phase != GamePhase.ShiftRunning || _dialoguePhase != DialoguePhase.None || _brewMiniGame.IsHolding)
+                return;
+            if (latteArtOverlayView == null || latteArtOverlayView.IsOpen)
+                return;
+            if (!_cup.IsEligibleForLatteArt)
+                return;
+
+            _scheduler.Clock.PushPause(PauseLatteArt);
+            if (audioController != null) audioController.PlayUiClick();
+
+            RecipeSO matched = _drinkEvaluator.FindExactRecipe(_cup, allRecipes);
+            string drinkName = matched != null && !string.IsNullOrEmpty(matched.displayName)
+                ? matched.displayName
+                : "Кофе с молочной пенкой";
+
+            LatteArtPattern initialPattern = _cup.LatteArt != LatteArtPattern.None
+                ? _cup.LatteArt
+                : LatteArtPattern.Heart;
+            latteArtOverlayView.Open(drinkName, IsSimplifiedBrewing(), initialPattern);
+        }
+
+        private void HandleLatteArtCompleted(LatteArtResult result)
+        {
+            if (latteArtOverlayView != null)
+                latteArtOverlayView.Close();
+            _scheduler.Clock.PopPause(PauseLatteArt);
+
+            _cup.SetLatteArt(result.Pattern, result.AccuracyNormalized);
+
+            if (audioController != null)
+                audioController.PlayServeChime(result.Stars >= 2 ? SatisfactionTier.Ideal : SatisfactionTier.Good);
+
+            if (floatingFeedbackView != null)
+            {
+                int pct = Mathf.RoundToInt(result.AccuracyNormalized * 100f);
+                Color col = result.Stars >= 2
+                    ? new Color(1.0f, 0.86f, 0.44f, 1f)
+                    : new Color(0.92f, 0.84f, 0.68f, 1f);
+                floatingFeedbackView.SpawnBadge(
+                    $"♥ {LatteArtEvaluator.GetPatternDisplayName(result.Pattern)} {pct}% · {result.RussianFeedback}",
+                    col);
+            }
+
+            if (craftStationView != null)
+            {
+                craftStationView.RefreshCupVisual(_cup, GetSelectedTicket() != null);
+                craftStationView.SetLatteArtStatus(_cup.IsEligibleForLatteArt, _cup.LatteArt, _cup.LatteArtScore);
+            }
+        }
+
+        private void HandleLatteArtSkipped()
+        {
+            if (latteArtOverlayView != null)
+                latteArtOverlayView.Close();
+            _scheduler.Clock.PopPause(PauseLatteArt);
         }
 
         private void HandleIceToggled()
@@ -699,7 +849,10 @@ namespace NightPlatform.Core
             if (audioController != null) audioController.PlayIceClink();
 
             if (craftStationView != null)
+            {
                 craftStationView.RefreshCupVisual(_cup, GetSelectedTicket() != null);
+                craftStationView.SetLatteArtStatus(_cup.IsEligibleForLatteArt, _cup.LatteArt, _cup.LatteArtScore);
+            }
         }
 
         private void HandleBrewHoldStarted()
@@ -709,7 +862,8 @@ namespace NightPlatform.Core
 
             bool simplified = IsSimplifiedBrewing();
             float bonusWidth = _shopService.GetBrewSweetSpotBonus();
-            _brewMiniGame.BeginHold(simplified, bonusWidth);
+            bool hasGrinderMk2 = _shopService.IsUpgradeOwned("equip_grinder_mk2");
+            _brewMiniGame.BeginHold(simplified, bonusWidth, _cup.Grind, hasGrinderMk2);
 
             if (audioController != null)
             {
@@ -768,6 +922,7 @@ namespace NightPlatform.Core
             if (craftStationView != null)
             {
                 craftStationView.RefreshCupVisual(_cup, GetSelectedTicket() != null);
+                craftStationView.SetLatteArtStatus(false, LatteArtPattern.None, 0f);
                 craftStationView.UpdateBrewBar(_brewMiniGame, IsSimplifiedBrewing(), false);
             }
         }
@@ -778,11 +933,12 @@ namespace NightPlatform.Core
                 return;
 
             ActiveGuestTicket selectedTicket = GetSelectedTicket();
-            OrderSpec selectedOrder = GetSelectedOrder();
-            if (selectedTicket == null || selectedOrder == null || !_cup.CanServe)
+            OrderSpec rootOrder = GetSelectedOrder();
+            OrderSpec activeOrder = GetActiveSubOrderForSlot(_selectedSlotIndex);
+            if (selectedTicket == null || rootOrder == null || activeOrder == null || !_cup.CanServe)
                 return;
 
-            DrinkEvaluationResult eval = _drinkEvaluator.Evaluate(_cup, selectedOrder, allRecipes);
+            DrinkEvaluationResult eval = _drinkEvaluator.Evaluate(_cup, activeOrder, allRecipes);
 
             // Check recipe book auto-discovery
             RecipeSO matched = eval.MatchedRecipe != null
@@ -797,7 +953,7 @@ namespace NightPlatform.Core
                 _nightNewRecipes.Add(matched.displayName);
             }
 
-            // Compute payout & tips
+            // Compute payout & tips (including Latte Art & Fine Grind bonuses already inside eval.QualityTipBonus!)
             int subtotal = eval.BasePrice + (eval.PastryMatched ? eval.PastryBonusPrice : 0);
             CustomerPatienceTracker selectedPatience = _scheduler.GetSlotPatience(_selectedSlotIndex);
             float fastBonus = selectedPatience != null && selectedPatience.QualifiesForFastTip
@@ -810,6 +966,66 @@ namespace NightPlatform.Core
             int tips = eval.Tier == SatisfactionTier.Mismatch
                 ? 0
                 : Mathf.RoundToInt(subtotal * Mathf.Max(0f, totalTipMultiplier));
+
+            // Handle Multi-Item Company / Combo Order progression on the brass serving tray!
+            if (rootOrder.IsGroupOrder)
+            {
+                int slot = _selectedSlotIndex;
+                _slotGroupCompletedCount[slot]++;
+                _slotGroupSubtotal[slot] += subtotal;
+                _slotGroupTips[slot] += tips;
+                if (eval.Tier == SatisfactionTier.Mismatch)
+                    _slotGroupMismatchCount[slot]++;
+
+                int doneCount = _slotGroupCompletedCount[slot];
+                int totalItems = rootOrder.TotalItemCount;
+
+                if (doneCount < totalItems)
+                {
+                    // Partial serve onto the tray — immediate reward & seamlessly advance to next drink!
+                    _wallet.Add(subtotal + tips + discoveryBonus);
+                    _nightRevenueCoins += subtotal;
+                    _nightTipsCoins += tips;
+
+                    if (audioController != null)
+                    {
+                        audioController.PlayMugServe();
+                        audioController.PlayServeChime(eval.Tier);
+                        audioController.PlayCoin();
+                    }
+
+                    if (floatingFeedbackView != null)
+                    {
+                        string stepRating = eval.Tier == SatisfactionTier.Ideal ? "✦ Идеально" : (eval.Tier == SatisfactionTier.Good ? "✓ Хорошо" : "○ Промах");
+                        floatingFeedbackView.SpawnBadge(
+                            $"Поднос {doneCount}/{totalItems}: {stepRating} · +₽ {subtotal + tips}",
+                            eval.Tier == SatisfactionTier.Mismatch ? new Color(0.94f, 0.56f, 0.44f, 1f) : new Color(0.98f, 0.86f, 0.48f, 1f));
+                        if (discoveryBonus > 0 && matched != null)
+                            floatingFeedbackView.ShowRecipeDiscovered(matched.displayName);
+                    }
+
+                    _cup.Clear();
+                    _brewMiniGame.Reset();
+                    EnterCraftingForSelectedGuest();
+                    return;
+                }
+
+                // Final drink of Company Combo completed! Award Combo Completion Bonus if zero mismatches!
+                int comboBonus = 0;
+                if (_slotGroupMismatchCount[slot] == 0)
+                {
+                    float comboRate = totalItems >= 3 ? 0.35f : 0.25f;
+                    comboBonus = Mathf.RoundToInt(_slotGroupSubtotal[slot] * comboRate);
+                    tips += comboBonus;
+                }
+
+                if (comboBonus > 0 && floatingFeedbackView != null)
+                {
+                    floatingFeedbackView.SpawnBadge(
+                        $"✦ КОМБО ×{totalItems} ВЫПОЛНЕНО! +₽ {comboBonus}",
+                        new Color(1.0f, 0.84f, 0.36f, 1f));
+                }
+            }
 
             _wallet.Add(subtotal + tips + discoveryBonus);
             float prevStars = _reputation.Stars;
@@ -878,6 +1094,7 @@ namespace NightPlatform.Core
             {
                 craftStationView.SetInteractable(false);
                 craftStationView.RefreshCupVisual(_cup, false);
+                craftStationView.SetLatteArtStatus(false, LatteArtPattern.None, 0f);
                 craftStationView.UpdateBrewBar(_brewMiniGame, IsSimplifiedBrewing(), false);
             }
 
@@ -895,6 +1112,7 @@ namespace NightPlatform.Core
 
             if (customerCounterView != null)
             {
+                customerCounterView.UpdateGroupOrderProgress(null, 0);
                 customerCounterView.UpdateDialogueLine(
                     reactionLine,
                     reactionMood,
@@ -1075,6 +1293,15 @@ namespace NightPlatform.Core
                 audioController.PlayWaxStamp();
             }
 
+            if (upgrade.type == UpgradeType.Ingredient && !string.IsNullOrEmpty(upgrade.targetId))
+            {
+                _stockService?.GrantWelcomeStockForUnlocked(upgrade.targetId);
+            }
+            else if (upgrade.targetId == ShopService.PastryCaseTargetId)
+            {
+                _stockService?.GrantWelcomeStockForAllPastries();
+            }
+
             if (upgrade.type == UpgradeType.Music)
             {
                 _saveData.selectedVinylId = upgrade.id;
@@ -1084,9 +1311,57 @@ namespace NightPlatform.Core
             _scheduler.SetPatienceMultiplier(1f + _shopService.GetTotalPatienceBonusPercent());
 
             if (craftStationView != null)
-                craftStationView.RebuildIngredientButtons(allIngredients, _shopService);
+            {
+                craftStationView.RebuildIngredientButtons(allIngredients, _shopService, _stockService);
+                craftStationView.SetGrindDisplay(_cup.Grind, _shopService.IsUpgradeOwned("equip_grinder_mk2"));
+            }
             if (atmosphereView != null)
                 atmosphereView.RefreshDecor(_shopService);
+            if (shopOverlayView != null && shopOverlayView.IsOpen)
+                shopOverlayView.Refresh(_wallet.Balance, _shopService.GetPurchasableUpgrades(), _shopService);
+
+            PersistSaveState();
+        }
+
+        private void HandleRestockIngredient(IngredientSO ingredient)
+        {
+            if (ingredient == null || _stockService == null) return;
+            if (!_stockService.TryRestockPack(ingredient, _wallet)) return;
+
+            if (audioController != null) audioController.PlayShopBuy();
+            if (craftStationView != null) craftStationView.RefreshIngredientStocks(_stockService);
+            if (shopOverlayView != null && shopOverlayView.IsOpen)
+                shopOverlayView.Refresh(_wallet.Balance, _shopService.GetPurchasableUpgrades(), _shopService);
+
+            PersistSaveState();
+        }
+
+        private void HandleRestockAll()
+        {
+            if (_stockService == null) return;
+            if (!_stockService.TryRestockAll(_shopService, _wallet)) return;
+
+            if (audioController != null)
+            {
+                audioController.PlayShopBuy();
+                audioController.PlayWaxStamp();
+            }
+            if (craftStationView != null) craftStationView.RefreshIngredientStocks(_stockService);
+            if (shopOverlayView != null && shopOverlayView.IsOpen)
+                shopOverlayView.Refresh(_wallet.Balance, _shopService.GetPurchasableUpgrades(), _shopService);
+
+            PersistSaveState();
+        }
+
+        private void HandleEmergencySupply()
+        {
+            if (_stockService == null) return;
+            if (!_stockService.TryGrantEmergencyBaseStock()) return;
+
+            if (audioController != null) audioController.PlayClipboardOpen();
+            if (floatingFeedbackView != null)
+                floatingFeedbackView.SpawnBadge("+6 эспрессо · аванс поставщика (0 ₽)", new Color(0.95f, 0.84f, 0.48f, 1f));
+            if (craftStationView != null) craftStationView.RefreshIngredientStocks(_stockService);
             if (shopOverlayView != null && shopOverlayView.IsOpen)
                 shopOverlayView.Refresh(_wallet.Balance, _shopService.GetPurchasableUpgrades(), _shopService);
 
@@ -1192,6 +1467,16 @@ namespace NightPlatform.Core
             return _slotOrders[_selectedSlotIndex];
         }
 
+        private OrderSpec GetActiveSubOrderForSlot(int slotIndex)
+        {
+            if (slotIndex < 0 || slotIndex >= _slotOrders.Length)
+                return null;
+            OrderSpec root = _slotOrders[slotIndex];
+            if (root == null) return null;
+            if (!root.IsGroupOrder) return root;
+            return root.GetItemAt(_slotGroupCompletedCount[slotIndex]);
+        }
+
         private int FindFirstOccupiedSlot()
         {
             for (int i = 0; i < _counterSlots.Length; i++)
@@ -1211,6 +1496,10 @@ namespace NightPlatform.Core
             _slotOrders[slotIndex] = null;
             _slotIntroLines[slotIndex] = null;
             _slotNeedsIntro[slotIndex] = false;
+            _slotGroupCompletedCount[slotIndex] = 0;
+            _slotGroupSubtotal[slotIndex] = 0;
+            _slotGroupTips[slotIndex] = 0;
+            _slotGroupMismatchCount[slotIndex] = 0;
         }
 
         private void ClearAllSlotStates()

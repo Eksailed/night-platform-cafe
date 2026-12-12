@@ -1836,6 +1836,7 @@ namespace NightPlatform.Editor
             FirstNightTutorialOverlay tutorialOverlay = BuildFirstNightTutorialBanner(safeGo.transform);
             ShopOverlayView shopView = BuildShopOverlay(safeGo.transform);
             RecipeBookOverlayView recipeBookView = BuildRecipeBookOverlay(safeGo.transform);
+            LatteArtOverlayView latteArtView = BuildLatteArtOverlay(safeGo.transform);
             DawnSummaryView dawnView = BuildDawnSummaryOverlay(safeGo.transform);
             var (pauseRoot, resumeBtn, mainMenuBtn, pauseSimpToggle) = BuildPauseOverlay(safeGo.transform);
 
@@ -1856,6 +1857,7 @@ namespace NightPlatform.Editor
             gSo.FindProperty("craftStationView").objectReferenceValue = craftView;
             gSo.FindProperty("shopOverlayView").objectReferenceValue = shopView;
             gSo.FindProperty("recipeBookOverlayView").objectReferenceValue = recipeBookView;
+            gSo.FindProperty("latteArtOverlayView").objectReferenceValue = latteArtView;
             gSo.FindProperty("dawnSummaryView").objectReferenceValue = dawnView;
             gSo.FindProperty("atmosphereView").objectReferenceValue = atmosView;
             gSo.FindProperty("audioController").objectReferenceValue = audioCtrl;
@@ -2255,15 +2257,49 @@ namespace NightPlatform.Editor
             patienceBadge.rectTransform.offsetMin = Vector2.zero;
             patienceBadge.rectTransform.offsetMax = Vector2.zero;
 
-            // Right 66% Body of Ticket: Dark Sepia Ink Dialogue + Order Tag
-            var speechTxt = CreateText(bubble.transform, "SpeechText", "Добрый вечер!", 24, FontStyle.Normal, ColInkSepia, TextAnchor.UpperLeft);
-            speechTxt.rectTransform.anchorMin = new Vector2(0.34f, 0.36f);
-            speechTxt.rectTransform.anchorMax = new Vector2(0.94f, 0.89f);
+            // Right 66% Body of Ticket: Optional Company Combo Strip + Dark Sepia Ink Dialogue + Order Tag
+            var groupStrip = new GameObject("GroupOrderStripRoot", typeof(RectTransform), typeof(HorizontalLayoutGroup));
+            groupStrip.transform.SetParent(bubble.transform, false);
+            var gsRt = groupStrip.GetComponent<RectTransform>();
+            gsRt.anchorMin = new Vector2(0.34f, 0.80f);
+            gsRt.anchorMax = new Vector2(0.94f, 0.94f);
+            gsRt.offsetMin = Vector2.zero;
+            gsRt.offsetMax = Vector2.zero;
+            var gsHlg = groupStrip.GetComponent<HorizontalLayoutGroup>();
+            gsHlg.spacing = 8f;
+            gsHlg.childAlignment = TextAnchor.MiddleLeft;
+            gsHlg.childControlWidth = true;
+            gsHlg.childControlHeight = true;
+            gsHlg.childForceExpandWidth = false;
+
+            var comboBadgeImg = CreateImage(groupStrip.transform, "ComboBadgePill", Color.white, GetBrass("ui_brass_pill"));
+            comboBadgeImg.type = Image.Type.Sliced;
+            var cbLe = comboBadgeImg.gameObject.AddComponent<LayoutElement>();
+            cbLe.minWidth = 112f;
+            cbLe.preferredWidth = 122f;
+            var comboBadgeTxt = CreateText(comboBadgeImg.transform, "BadgeText", "КОМБО ×2", 14, FontStyle.Bold, ColAmberSoft, TextAnchor.MiddleCenter);
+            comboBadgeTxt.raycastTarget = false;
+            StretchFull(comboBadgeTxt.rectTransform, 4f);
+
+            var groupProgressTxt = CreateText(groupStrip.transform, "GroupProgressText", "▸ 1. Латте  ○ 2. Какао", 15, FontStyle.Bold, new Color(0.42f, 0.22f, 0.08f, 1f), TextAnchor.MiddleLeft);
+            groupProgressTxt.raycastTarget = false;
+            groupProgressTxt.resizeTextForBestFit = true;
+            groupProgressTxt.resizeTextMinSize = 11;
+            groupProgressTxt.resizeTextMaxSize = 16;
+            groupProgressTxt.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+            groupStrip.SetActive(false);
+
+            var speechTxt = CreateText(bubble.transform, "SpeechText", "Добрый вечер!", 23, FontStyle.Normal, ColInkSepia, TextAnchor.UpperLeft);
+            speechTxt.rectTransform.anchorMin = new Vector2(0.34f, 0.34f);
+            speechTxt.rectTransform.anchorMax = new Vector2(0.94f, 0.80f);
             speechTxt.rectTransform.offsetMin = Vector2.zero;
             speechTxt.rectTransform.offsetMax = Vector2.zero;
 
-            var hintTxt = CreateText(bubble.transform, "OrderHintText", "Заказ: Эспрессо", 21, FontStyle.Bold, new Color(0.56f, 0.28f, 0.08f, 1f), TextAnchor.MiddleLeft);
-            hintTxt.rectTransform.anchorMin = new Vector2(0.34f, 0.16f);
+            var hintTxt = CreateText(bubble.transform, "OrderHintText", "Заказ: Эспрессо", 20, FontStyle.Bold, new Color(0.56f, 0.28f, 0.08f, 1f), TextAnchor.MiddleLeft);
+            hintTxt.resizeTextForBestFit = true;
+            hintTxt.resizeTextMinSize = 14;
+            hintTxt.resizeTextMaxSize = 20;
+            hintTxt.rectTransform.anchorMin = new Vector2(0.34f, 0.15f);
             hintTxt.rectTransform.anchorMax = new Vector2(0.94f, 0.34f);
             hintTxt.rectTransform.offsetMin = Vector2.zero;
             hintTxt.rectTransform.offsetMax = Vector2.zero;
@@ -2298,6 +2334,9 @@ namespace NightPlatform.Editor
             so.FindProperty("idleBannerRoot").objectReferenceValue = idleBanner.gameObject;
             so.FindProperty("idleBannerText").objectReferenceValue = idleTxt;
             so.FindProperty("slideAnimator").objectReferenceValue = guestSlideAnim;
+            so.FindProperty("groupOrderStripRoot").objectReferenceValue = groupStrip;
+            so.FindProperty("groupOrderBadgeText").objectReferenceValue = comboBadgeTxt;
+            so.FindProperty("groupOrderProgressText").objectReferenceValue = groupProgressTxt;
 
             var slotsProp = so.FindProperty("guestSlots");
             slotsProp.ClearArray();
@@ -2394,11 +2433,58 @@ namespace NightPlatform.Editor
             agSo.FindProperty("dialGlowImage").objectReferenceValue = dialGlow;
             agSo.ApplyModifiedPropertiesWithoutUndo();
 
-            var brewStatusTxt = CreateText(machineZone.transform, "BrewStatus", "Пролив: удерживайте «Пролив»", 17, FontStyle.Bold, ColAmberSoft, TextAnchor.MiddleCenter);
-            brewStatusTxt.rectTransform.anchorMin = new Vector2(0.04f, 0.00f);
-            brewStatusTxt.rectTransform.anchorMax = new Vector2(0.98f, 0.14f);
+            var brewStatusTxt = CreateText(machineZone.transform, "BrewStatus", "Пролив: удерживайте «Пролив»", 16, FontStyle.Bold, ColAmberSoft, TextAnchor.MiddleLeft);
+            brewStatusTxt.resizeTextForBestFit = true;
+            brewStatusTxt.resizeTextMinSize = 11;
+            brewStatusTxt.resizeTextMaxSize = 16;
+            brewStatusTxt.rectTransform.anchorMin = new Vector2(0.00f, 0.00f);
+            brewStatusTxt.rectTransform.anchorMax = new Vector2(0.46f, 0.11f);
             brewStatusTxt.rectTransform.offsetMin = Vector2.zero;
             brewStatusTxt.rectTransform.offsetMax = Vector2.zero;
+
+            // V6: 3-Position Brass Grind Coarseness Selector cleanly seated below Grinder/Gauge (zero overlap!)
+            var grindRow = new GameObject("GrindDialRow", typeof(RectTransform), typeof(HorizontalLayoutGroup));
+            grindRow.transform.SetParent(machineZone.transform, false);
+            var grRt = grindRow.GetComponent<RectTransform>();
+            grRt.anchorMin = new Vector2(0.46f, 0.11f);
+            grRt.anchorMax = new Vector2(1.00f, 0.22f);
+            grRt.offsetMin = Vector2.zero;
+            grRt.offsetMax = Vector2.zero;
+            var grHlg = grindRow.GetComponent<HorizontalLayoutGroup>();
+            grHlg.spacing = 4f;
+            grHlg.childControlWidth = true;
+            grHlg.childControlHeight = true;
+            grHlg.childForceExpandWidth = true;
+            grHlg.childForceExpandHeight = true;
+
+            (Button btn, Text lbl) CreateGrindBtn(string btnName, string text)
+            {
+                var go = new GameObject(btnName, typeof(RectTransform), typeof(Image), typeof(Button), typeof(TactileFeelAnimator));
+                go.transform.SetParent(grindRow.transform, false);
+                var img = go.GetComponent<Image>();
+                img.sprite = GetBrass("ui_ribbon_tab");
+                img.type = Image.Type.Sliced;
+                img.color = Color.white;
+                var lbl = CreateText(go.transform, "Label", text, 14, FontStyle.Bold, ColCream, TextAnchor.MiddleCenter);
+                lbl.resizeTextForBestFit = true;
+                lbl.resizeTextMinSize = 10;
+                lbl.resizeTextMaxSize = 14;
+                StretchFull(lbl.rectTransform, 3f);
+                return (go.GetComponent<Button>(), lbl);
+            }
+
+            var (grindCoarseBtn, _) = CreateGrindBtn("GrindCoarseBtn", "Круп.");
+            var (grindMediumBtn, _) = CreateGrindBtn("GrindMediumBtn", "Сред.");
+            var (grindFineBtn, _) = CreateGrindBtn("GrindFineBtn", "Мелк.");
+
+            var grindEffectTxt = CreateText(machineZone.transform, "GrindEffectText", "Помол: Средний (баланс)", 14, FontStyle.Italic, ColCream, TextAnchor.MiddleCenter);
+            grindEffectTxt.resizeTextForBestFit = true;
+            grindEffectTxt.resizeTextMinSize = 10;
+            grindEffectTxt.resizeTextMaxSize = 14;
+            grindEffectTxt.rectTransform.anchorMin = new Vector2(0.46f, 0.00f);
+            grindEffectTxt.rectTransform.anchorMax = new Vector2(1.00f, 0.11f);
+            grindEffectTxt.rectTransform.offsetMin = Vector2.zero;
+            grindEffectTxt.rectTransform.offsetMax = Vector2.zero;
 
             // Compact backup linear bar (deactivated so only the brass analog dial is shown; kept wired for compatibility)
             var brewBarBg = CreateImage(machineZone.transform, "BrewBarBg", new Color(0.16f, 0.11f, 0.08f, 0.85f), _whiteSprite);
@@ -2590,6 +2676,21 @@ namespace NightPlatform.Editor
             cupPastry.rectTransform.offsetMin = Vector2.zero;
             cupPastry.rectTransform.offsetMax = Vector2.zero;
 
+            // V6: Tactile Latte Art Button tucked cleanly right under the Podstakannik coaster (shown only for hot coffee+milk!)
+            var (latteArtBtn, latteArtLbl) = CreateEnamelButtonAnchored(
+                centerZone.transform,
+                "LatteArtButton",
+                "♥ Латте-арт",
+                "ui_enamel_btn_amber",
+                new Vector2(0.325f, 0.145f),
+                new Vector2(0.665f, 0.245f),
+                16);
+            latteArtLbl.resizeTextForBestFit = true;
+            latteArtLbl.resizeTextMinSize = 11;
+            latteArtLbl.resizeTextMaxSize = 17;
+            latteArtBtn.gameObject.AddComponent<TactileFeelAnimator>();
+            latteArtBtn.gameObject.SetActive(false);
+
             var cupContentsTxt = CreateText(centerZone.transform, "CupContents", "Кружка пуста", 19, FontStyle.Bold, ColCream, TextAnchor.MiddleCenter);
             cupContentsTxt.rectTransform.anchorMin = new Vector2(0.02f, 0.06f);
             cupContentsTxt.rectTransform.anchorMax = new Vector2(0.98f, 0.14f);
@@ -2710,6 +2811,12 @@ namespace NightPlatform.Editor
             so.FindProperty("cupFlavorPreviewText").objectReferenceValue = cupFlavorTxt;
             so.FindProperty("dumpButton").objectReferenceValue = dumpBtn;
             so.FindProperty("serveButton").objectReferenceValue = serveBtn;
+            so.FindProperty("grindCoarseButton").objectReferenceValue = grindCoarseBtn;
+            so.FindProperty("grindMediumButton").objectReferenceValue = grindMediumBtn;
+            so.FindProperty("grindFineButton").objectReferenceValue = grindFineBtn;
+            so.FindProperty("grindEffectText").objectReferenceValue = grindEffectTxt;
+            so.FindProperty("latteArtButton").objectReferenceValue = latteArtBtn;
+            so.FindProperty("latteArtButtonLabel").objectReferenceValue = latteArtLbl;
             var craftAnim = panel.AddComponent<CupCraftAnimator>();
             var caSo = new SerializedObject(craftAnim);
             caSo.FindProperty("mugVisualRoot").objectReferenceValue = mugRt;
@@ -2774,21 +2881,22 @@ namespace NightPlatform.Editor
             var subtitle = CreateText(cardImg.transform, "Subtitle", "Прогноз погоды и новости станции", 19, FontStyle.Italic, ColInkWarm, TextAnchor.UpperLeft);
             SetLayoutHeight(subtitle.gameObject, 42f);
 
-            // Variant B: 4 Category Filter Tabs (Все / Ингредиенты / Оборудование / Декор)
+            // 5 Category Filter Tabs (Все / Ингредиенты / Оборудование / Декор / Закупка)
             var tabsRow = new GameObject("ShopCategoryTabsRow", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
             tabsRow.transform.SetParent(cardImg.transform, false);
             SetLayoutHeight(tabsRow, 48f);
             var tabsHlg = tabsRow.GetComponent<HorizontalLayoutGroup>();
-            tabsHlg.spacing = 10f;
+            tabsHlg.spacing = 8f;
             tabsHlg.childControlWidth = true;
             tabsHlg.childControlHeight = true;
             tabsHlg.childForceExpandWidth = true;
             tabsHlg.childForceExpandHeight = true;
 
-            var (tabAllBtn, _) = CreateRibbonFilterTabButton(tabsRow.transform, "TabAll", "Все товары", 18);
-            var (tabIngBtn, _) = CreateRibbonFilterTabButton(tabsRow.transform, "TabIngredients", "Ингредиенты", 18);
-            var (tabEquipBtn, _) = CreateRibbonFilterTabButton(tabsRow.transform, "TabEquipment", "Оборудование", 18);
-            var (tabDecorBtn, _) = CreateRibbonFilterTabButton(tabsRow.transform, "TabDecor", "Декор и музыка", 18);
+            var (tabAllBtn, _) = CreateRibbonFilterTabButton(tabsRow.transform, "TabAll", "Все товары", 17);
+            var (tabIngBtn, _) = CreateRibbonFilterTabButton(tabsRow.transform, "TabIngredients", "Ингредиенты", 17);
+            var (tabEquipBtn, _) = CreateRibbonFilterTabButton(tabsRow.transform, "TabEquipment", "Оборудование", 17);
+            var (tabDecorBtn, _) = CreateRibbonFilterTabButton(tabsRow.transform, "TabDecor", "Декор и музыка", 17);
+            var (tabSuppliesBtn, _) = CreateRibbonFilterTabButton(tabsRow.transform, "TabSupplies", "Закупка", 17);
 
             // 2-Column Supply Card Grid ScrollRect
             var itemsContent = CreateTwoColumnGridScrollList(
@@ -2809,6 +2917,12 @@ namespace NightPlatform.Editor
             fHlg.childControlHeight = true;
             fHlg.childForceExpandWidth = true;
             fHlg.childForceExpandHeight = true;
+
+            var (restockAllBtn, restockAllLbl) = CreateButton(footer.transform, "RestockAllButton", "Пополнить всё", ColSuccessSoft, 78f, 22, "ui_enamel_btn_green");
+            restockAllLbl.resizeTextForBestFit = true;
+            restockAllLbl.resizeTextMinSize = 15;
+            restockAllLbl.resizeTextMaxSize = 22;
+            restockAllBtn.gameObject.SetActive(false);
 
             var (startBtn, _) = CreateButton(footer.transform, "StartShiftButton", "Открыть смену (22:00) →", ColAmber, 78f, 26, "ui_enamel_btn_amber");
             var waxDecor = CreateImage(startBtn.transform, "WaxSealAccent", Color.white, GetBrass("ui_wax_seal"));
@@ -2843,9 +2957,125 @@ namespace NightPlatform.Editor
             so.FindProperty("tabIngredientsButton").objectReferenceValue = tabIngBtn;
             so.FindProperty("tabEquipmentButton").objectReferenceValue = tabEquipBtn;
             so.FindProperty("tabDecorButton").objectReferenceValue = tabDecorBtn;
+            so.FindProperty("tabSuppliesButton").objectReferenceValue = tabSuppliesBtn;
+            so.FindProperty("restockAllButton").objectReferenceValue = restockAllBtn;
+            so.FindProperty("restockAllButtonLabel").objectReferenceValue = restockAllLbl;
             so.FindProperty("useTwoColumnCardGrid").boolValue = true;
             so.FindProperty("ownedBadgeSprite").objectReferenceValue = GetBrass("ui_wax_seal");
             so.FindProperty("modalAnimator").objectReferenceValue = shopModalAnim;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            return view;
+        }
+
+        private static LatteArtOverlayView BuildLatteArtOverlay(Transform parent)
+        {
+            // Cozy Top-Down Latte Art Drawing Modal (mouse & touch foam painting!)
+            var root = CreateModalBackdrop(parent, "LatteArtOverlayRoot");
+
+            var card = CreateImage(root.transform, "LatteArtModalCard", Color.white, GetBrass("ui_brass_modal_panel"));
+            card.type = Image.Type.Sliced;
+            var cardRt = card.rectTransform;
+            cardRt.anchorMin = new Vector2(0.5f, 0.5f);
+            cardRt.anchorMax = new Vector2(0.5f, 0.5f);
+            cardRt.pivot = new Vector2(0.5f, 0.5f);
+            cardRt.sizeDelta = new Vector2(840f, 860f);
+
+            var vlg = card.gameObject.AddComponent<VerticalLayoutGroup>();
+            vlg.padding = new RectOffset(44, 44, 34, 32);
+            vlg.spacing = 12f;
+            vlg.childControlWidth = true;
+            vlg.childControlHeight = true;
+            vlg.childForceExpandWidth = true;
+            vlg.childForceExpandHeight = false;
+
+            var title = CreateText(card.transform, "Title", "ЛАТТЕ-АРТ · УЗОР НА ПЕНКЕ", 29, FontStyle.Bold, ColAmberSoft, TextAnchor.MiddleCenter);
+            SetLayoutHeight(title.gameObject, 38f);
+
+            var subtitle = CreateText(card.transform, "Subtitle", "Проведите мышью или пальцем по пунктиру", 18, FontStyle.Italic, ColCream, TextAnchor.MiddleCenter);
+            SetLayoutHeight(subtitle.gameObject, 28f);
+
+            // 3 Pattern Selector Buttons (Сердечко / Лист / Тюльпан)
+            var patRow = new GameObject("PatternButtonsRow", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
+            patRow.transform.SetParent(card.transform, false);
+            SetLayoutHeight(patRow, 48f);
+            var patHlg = patRow.GetComponent<HorizontalLayoutGroup>();
+            patHlg.spacing = 12f;
+            patHlg.childControlWidth = true;
+            patHlg.childControlHeight = true;
+            patHlg.childForceExpandWidth = true;
+            patHlg.childForceExpandHeight = true;
+
+            var (heartBtn, _) = CreateRibbonFilterTabButton(patRow.transform, "PatternHeartBtn", "♥ Сердечко", 19);
+            var (leafBtn, _) = CreateRibbonFilterTabButton(patRow.transform, "PatternLeafBtn", "❦ Лист", 19);
+            var (tulipBtn, _) = CreateRibbonFilterTabButton(patRow.transform, "PatternTulipBtn", "❀ Тюльпан", 19);
+
+            // Center Interactive Top-Down Cup Foam Surface + Ornate Brass/Porcelain Cup Rim Frame
+            var cupStage = new GameObject("LatteCupStage", typeof(RectTransform), typeof(LayoutElement));
+            cupStage.transform.SetParent(card.transform, false);
+            var stageLe = cupStage.GetComponent<LayoutElement>();
+            stageLe.minHeight = 460f;
+            stageLe.preferredHeight = 470f;
+            stageLe.flexibleHeight = 1f;
+
+            // Live Procedural 256x256 Foam Canvas (centered strictly inside the transparent cup inner circle r=0.365*512!)
+            var foamGo = new GameObject("CupFoamCanvas", typeof(RectTransform), typeof(RawImage), typeof(LatteArtCanvasSurface));
+            foamGo.transform.SetParent(cupStage.transform, false);
+            var foamRt = foamGo.GetComponent<RectTransform>();
+            foamRt.anchorMin = new Vector2(0.5f, 0.5f);
+            foamRt.anchorMax = new Vector2(0.5f, 0.5f);
+            foamRt.pivot = new Vector2(0.5f, 0.5f);
+            foamRt.sizeDelta = new Vector2(344f, 344f);
+            var foamRaw = foamGo.GetComponent<RawImage>();
+            foamRaw.color = Color.white;
+            foamRaw.raycastTarget = true;
+
+            // Ornate Top-Down Porcelain & Brass Cup Rim Overlay (raycastTarget = false so drag passes right through!)
+            var cupRimImg = CreateImage(cupStage.transform, "TopDownCupRimOverlay", Color.white, GetBrass("ui_latte_cup_topdown"));
+            cupRimImg.raycastTarget = false;
+            cupRimImg.preserveAspect = true;
+            var rimRt = cupRimImg.rectTransform;
+            rimRt.anchorMin = new Vector2(0.5f, 0.5f);
+            rimRt.anchorMax = new Vector2(0.5f, 0.5f);
+            rimRt.pivot = new Vector2(0.5f, 0.5f);
+            rimRt.sizeDelta = new Vector2(460f, 460f);
+
+            var accTxt = CreateText(card.transform, "AccuracyText", "Обведите узор пенкой для бонуса к чаевым!", 21, FontStyle.Bold, ColAmberSoft, TextAnchor.MiddleCenter);
+            SetLayoutHeight(accTxt.gameObject, 34f);
+
+            // Bottom Action Bar (Стереть / Авто-узор / Готово / Пропустить)
+            var actRow = new GameObject("ActionsRow", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
+            actRow.transform.SetParent(card.transform, false);
+            SetLayoutHeight(actRow, 70f);
+            var actHlg = actRow.GetComponent<HorizontalLayoutGroup>();
+            actHlg.spacing = 12f;
+            actHlg.childControlWidth = true;
+            actHlg.childControlHeight = true;
+            actHlg.childForceExpandWidth = true;
+            actHlg.childForceExpandHeight = true;
+
+            var (clearBtn, _) = CreateButton(actRow.transform, "ClearFoamBtn", "Стереть", ColWoodMid, 68f, 20, "ui_brass_pill");
+            var (autoBtn, _) = CreateButton(actRow.transform, "AutoPourBtn", "Авто-узор", ColAmber, 68f, 20, "ui_enamel_btn_amber");
+            var (confirmBtn, _) = CreateButton(actRow.transform, "ConfirmArtBtn", "Готово ✓", ColSuccessSoft, 68f, 22, "ui_enamel_btn_green");
+            var (skipBtn, _) = CreateButton(actRow.transform, "SkipArtBtn", "Пропустить", ColDangerSoft, 68f, 19, "ui_enamel_btn_crimson");
+
+            var modalAnim = AttachModalAnimator(root, cardRt, ModalAnimStyle.FadeScaleCard);
+            root.SetActive(false);
+
+            var view = parent.gameObject.AddComponent<LatteArtOverlayView>();
+            var so = new SerializedObject(view);
+            so.FindProperty("overlayRoot").objectReferenceValue = root;
+            so.FindProperty("titleText").objectReferenceValue = title;
+            so.FindProperty("subtitleText").objectReferenceValue = subtitle;
+            so.FindProperty("cupCanvasRawImage").objectReferenceValue = foamRaw;
+            so.FindProperty("accuracyText").objectReferenceValue = accTxt;
+            so.FindProperty("heartPatternButton").objectReferenceValue = heartBtn;
+            so.FindProperty("leafPatternButton").objectReferenceValue = leafBtn;
+            so.FindProperty("tulipPatternButton").objectReferenceValue = tulipBtn;
+            so.FindProperty("clearButton").objectReferenceValue = clearBtn;
+            so.FindProperty("autoPourButton").objectReferenceValue = autoBtn;
+            so.FindProperty("confirmButton").objectReferenceValue = confirmBtn;
+            so.FindProperty("skipButton").objectReferenceValue = skipBtn;
+            so.FindProperty("modalAnimator").objectReferenceValue = modalAnim;
             so.ApplyModifiedPropertiesWithoutUndo();
             return view;
         }
