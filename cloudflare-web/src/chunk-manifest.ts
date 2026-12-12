@@ -7,7 +7,7 @@ export interface ChunkEntry {
 
 export const CHUNK_MANIFEST: Record<string, ChunkEntry> = {
   "/Build/WebGL.data.unityweb": {
-    "totalSize": 34075446,
+    "totalSize": 34422186,
     "contentType": "application/octet-stream",
     "parts": [
       "/Build/WebGL.data.unityweb.part0",

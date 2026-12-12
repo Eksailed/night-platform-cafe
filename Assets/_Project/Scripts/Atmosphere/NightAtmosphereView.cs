@@ -615,7 +615,7 @@ namespace NightPlatform.Atmosphere
         private void EnsureFontLoaded()
         {
             if (_cachedFont == null)
-                _cachedFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                _cachedFont = NightPlatform.UI.UiFontProvider.GetFont();
         }
 
         private void InitializeTableCandlesIfNeeded()

@@ -11,6 +11,7 @@ using UnityEditor.Build.Reporting;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
 namespace NightPlatform.Editor
 {
@@ -22,6 +23,7 @@ namespace NightPlatform.Editor
         private const string WindowsBuildDirectory = "Builds/Windows";
         private const string WindowsBuildOutputPath = WindowsBuildDirectory + "/NightPlatformCafe.exe";
         private const string WebGLBuildDirectory = "Builds/WebGL";
+        private const string BundledFontAssetPath = "Assets/_Project/Resources/Fonts/NightPlatformUI.ttf";
         private const long CloudflareMaxAssetBytes = 25L * 1024L * 1024L;
 
         private const string ProductName = "Ночной перрон";
@@ -189,6 +191,7 @@ namespace NightPlatform.Editor
                 return;
             }
 
+            ApplyBundledFontToScenes();
             OptimizeAssetsForWebGL();
 
             PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Brotli;
@@ -196,7 +199,7 @@ namespace NightPlatform.Editor
             PlayerSettings.WebGL.dataCaching = true;
             PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.None;
             PlayerSettings.WebGL.template = "PROJECT:NightPlatform";
-            PlayerSettings.SetManagedStrippingLevel(NamedBuildTarget.WebGL, ManagedStrippingLevel.Medium);
+            PlayerSettings.SetManagedStrippingLevel(NamedBuildTarget.WebGL, ManagedStrippingLevel.Minimal);
 
             if (Directory.Exists(WebGLBuildDirectory))
                 Directory.Delete(WebGLBuildDirectory, true);
@@ -235,6 +238,59 @@ namespace NightPlatform.Editor
             }
         }
 
+        [MenuItem("NightPlatform/Apply Bundled Cyrillic Font To Scenes")]
+        public static void ApplyBundledFontToScenes()
+        {
+            var fontImporter = AssetImporter.GetAtPath(BundledFontAssetPath) as TrueTypeFontImporter;
+            if (fontImporter != null && !fontImporter.includeFontData)
+            {
+                fontImporter.includeFontData = true;
+                fontImporter.SaveAndReimport();
+            }
+
+            Font bundledFont = AssetDatabase.LoadAssetAtPath<Font>(BundledFontAssetPath);
+            if (bundledFont == null)
+            {
+                Debug.LogError($"[NightPlatform][Font] Bundled Cyrillic font not found at '{BundledFontAssetPath}'.");
+                return;
+            }
+
+            int totalUpdated = 0;
+            string[] scenePaths = { MainMenuScenePath, CafeScenePath };
+            for (int s = 0; s < scenePaths.Length; s++)
+            {
+                string scenePath = scenePaths[s];
+                if (!SceneExists(scenePath))
+                    continue;
+
+                Scene scene = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Single);
+                int sceneUpdated = 0;
+                var roots = scene.GetRootGameObjects();
+                for (int r = 0; r < roots.Length; r++)
+                {
+                    var texts = roots[r].GetComponentsInChildren<Text>(true);
+                    for (int t = 0; t < texts.Length; t++)
+                    {
+                        if (texts[t] != null && texts[t].font != bundledFont)
+                        {
+                            texts[t].font = bundledFont;
+                            EditorUtility.SetDirty(texts[t]);
+                            sceneUpdated++;
+                        }
+                    }
+                }
+
+                if (sceneUpdated > 0)
+                {
+                    EditorSceneManager.MarkSceneDirty(scene);
+                    EditorSceneManager.SaveScene(scene);
+                    totalUpdated += sceneUpdated;
+                }
+            }
+
+            Debug.Log($"[NightPlatform][Font] Applied bundled Cyrillic font '{bundledFont.name}' to {totalUpdated} scene Text component(s).");
+        }
+
         private static void OptimizeAssetsForWebGL()
         {
             // Apply WebGL-only compression overrides (keeps Windows Standalone 100% lossless!)
@@ -247,11 +303,26 @@ namespace NightPlatform.Editor
                 if (importer == null) continue;
 
                 bool isLoop = path.Contains("/Music/") || path.Contains("/Ambient/");
+                AudioClipLoadType targetLoad = isLoop ? AudioClipLoadType.CompressedInMemory : AudioClipLoadType.DecompressOnLoad;
+                float targetQuality = isLoop ? 0.55f : 0.65f;
+                if (importer.ContainsSampleSettingsOverride("WebGL"))
+                {
+                    var cur = importer.GetOverrideSampleSettings("WebGL");
+                    if (cur.loadType == targetLoad &&
+                        cur.compressionFormat == AudioCompressionFormat.Vorbis &&
+                        Mathf.Abs(cur.quality - targetQuality) < 0.01f &&
+                        cur.sampleRateSetting == AudioSampleRateSetting.OverrideSampleRate &&
+                        cur.sampleRateOverride == 22050)
+                    {
+                        continue;
+                    }
+                }
+
                 var settings = new AudioImporterSampleSettings
                 {
-                    loadType = isLoop ? AudioClipLoadType.CompressedInMemory : AudioClipLoadType.DecompressOnLoad,
+                    loadType = targetLoad,
                     compressionFormat = AudioCompressionFormat.Vorbis,
-                    quality = isLoop ? 0.55f : 0.65f,
+                    quality = targetQuality,
                     sampleRateSetting = AudioSampleRateSetting.OverrideSampleRate,
                     sampleRateOverride = 22050
                 };
@@ -277,6 +348,15 @@ namespace NightPlatform.Editor
                     maxSize = 256;
 
                 var webSettings = importer.GetPlatformTextureSettings("WebGL");
+                if (webSettings.overridden &&
+                    webSettings.maxTextureSize == maxSize &&
+                    webSettings.textureCompression == TextureImporterCompression.Compressed &&
+                    webSettings.crunchedCompression &&
+                    webSettings.compressionQuality == 65)
+                {
+                    continue;
+                }
+
                 webSettings.name = "WebGL";
                 webSettings.overridden = true;
                 webSettings.maxTextureSize = maxSize;

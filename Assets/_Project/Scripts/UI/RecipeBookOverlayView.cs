@@ -187,7 +187,7 @@ namespace NightPlatform.UI
             if (_initialized) return;
             _initialized = true;
 
-            _cachedFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            _cachedFont = UiFontProvider.GetFont();
 
             if (closeButton != null)
             {
@@ -1081,7 +1081,7 @@ namespace NightPlatform.UI
         private Font GetFont()
         {
             if (_cachedFont == null)
-                _cachedFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                _cachedFont = UiFontProvider.GetFont();
             return _cachedFont;
         }
 

@@ -1682,7 +1682,7 @@ namespace NightPlatform.UI
         private void EnsureFontLoaded()
         {
             if (_cachedFont == null)
-                _cachedFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                _cachedFont = UiFontProvider.GetFont();
         }
 
         private void ApplyPortrait(CustomerSO customer, CustomerMood mood)

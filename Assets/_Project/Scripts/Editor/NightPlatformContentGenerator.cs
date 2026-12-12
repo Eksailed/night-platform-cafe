@@ -74,7 +74,9 @@ namespace NightPlatform.Editor
         private static void BuildAllInternal()
         {
             EnsureFolders();
-            _uiFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            _uiFont = AssetDatabase.LoadAssetAtPath<Font>("Assets/_Project/Resources/Fonts/NightPlatformUI.ttf");
+            if (_uiFont == null)
+                _uiFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             _whiteSprite = EnsureWhiteSprite();
             _brassSprites = ImportAndLoadBrassUiSprites();
             _iconSprites = ImportAndLoadIconSprites();

@@ -151,7 +151,7 @@ namespace NightPlatform.UI
 
         private void Awake()
         {
-            _cachedFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            _cachedFont = UiFontProvider.GetFont();
             ResolveCraftAnimator();
 
             if (iceToggleButton != null)
@@ -771,7 +771,7 @@ namespace NightPlatform.UI
             countRt.offsetMax = new Vector2(-4f, -1f);
 
             var countText = countGo.GetComponent<Text>();
-            countText.font = _cachedFont != null ? _cachedFont : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            countText.font = _cachedFont != null ? _cachedFont : UiFontProvider.GetFont();
             countText.fontSize = 13;
             countText.fontStyle = FontStyle.Bold;
             countText.resizeTextForBestFit = true;
@@ -954,7 +954,7 @@ namespace NightPlatform.UI
             labelRt.offsetMax = new Vector2(-8f, -2f);
 
             var text = labelGo.GetComponent<Text>();
-            text.font = _cachedFont != null ? _cachedFont : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            text.font = _cachedFont != null ? _cachedFont : UiFontProvider.GetFont();
             text.fontSize = 19;
             text.resizeTextForBestFit = true;
             text.resizeTextMinSize = 13;
@@ -1091,7 +1091,7 @@ namespace NightPlatform.UI
             labelRt.offsetMax = new Vector2(-6f, -2f);
 
             var text = labelGo.GetComponent<Text>();
-            text.font = _cachedFont != null ? _cachedFont : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            text.font = _cachedFont != null ? _cachedFont : UiFontProvider.GetFont();
             text.fontSize = 16;
             text.fontStyle = FontStyle.Bold;
             text.resizeTextForBestFit = true;

@@ -126,7 +126,7 @@ namespace NightPlatform.UI
 
         private void Awake()
         {
-            _cachedFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            _cachedFont = UiFontProvider.GetFont();
 
             if (startShiftButton != null)
                 startShiftButton.onClick.AddListener(() => OnStartShiftClicked?.Invoke());
@@ -1782,7 +1782,7 @@ namespace NightPlatform.UI
         private Font ResolveFont()
         {
             if (_cachedFont == null)
-                _cachedFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                _cachedFont = UiFontProvider.GetFont();
             return _cachedFont;
         }
 

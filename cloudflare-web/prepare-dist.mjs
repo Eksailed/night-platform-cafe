@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,11 +17,12 @@ fs.rmSync(distDir, { recursive: true, force: true });
 fs.mkdirSync(distDir, { recursive: true });
 
 const chunkManifest = {};
+const hashBuilder = crypto.createHash("sha256");
 
 function walkAndCopy(currentSrc, currentDist, relPrefix = "") {
-  const entries = fs.readdirSync(currentSrc, { withFileTypes: true });
+  const entries = fs.readdirSync(currentSrc, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
   for (const entry of entries) {
-    if (entry.name === "_headers") continue; // .unityweb uses client decompression fallback; Worker sets headers
+    if (entry.name === "_headers") continue;
     const srcPath = path.join(currentSrc, entry.name);
     const distPath = path.join(currentDist, entry.name);
     const relPath = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
@@ -32,6 +34,8 @@ function walkAndCopy(currentSrc, currentDist, relPrefix = "") {
     }
 
     const stat = fs.statSync(srcPath);
+    hashBuilder.update(`${relPath}:${stat.size}:${Math.floor(stat.mtimeMs)}|`);
+
     if (stat.size <= MAX_SINGLE_FILE_BYTES) {
       fs.copyFileSync(srcPath, distPath);
       continue;
@@ -74,6 +78,20 @@ function walkAndCopy(currentSrc, currentDist, relPrefix = "") {
 
 walkAndCopy(srcDir, distDir);
 
+// Compute short build hash for automatic browser & Unity IndexedDB cache-busting on every deploy
+const buildHash = hashBuilder.digest("hex").slice(0, 8);
+const indexPath = path.join(distDir, "index.html");
+if (fs.existsSync(indexPath)) {
+  let html = fs.readFileSync(indexPath, "utf8");
+  html = html
+    .replace(/Build\/WebGL\.loader\.js(\?v=[a-f0-9]+)?/g, `Build/WebGL.loader.js?v=${buildHash}`)
+    .replace(/Build\/WebGL\.data\.unityweb(\?v=[a-f0-9]+)?/g, `Build/WebGL.data.unityweb?v=${buildHash}`)
+    .replace(/Build\/WebGL\.framework\.js\.unityweb(\?v=[a-f0-9]+)?/g, `Build/WebGL.framework.js.unityweb?v=${buildHash}`)
+    .replace(/Build\/WebGL\.wasm\.unityweb(\?v=[a-f0-9]+)?/g, `Build/WebGL.wasm.unityweb?v=${buildHash}`)
+    .replace(/productVersion:\s*"[^"]*"/g, `productVersion: "1.0.0-${buildHash}"`);
+  fs.writeFileSync(indexPath, html, "utf8");
+}
+
 const manifestModulePath = path.resolve(__dirname, "src", "chunk-manifest.ts");
 fs.mkdirSync(path.dirname(manifestModulePath), { recursive: true });
 fs.writeFileSync(
@@ -84,14 +102,14 @@ fs.writeFileSync(
   "utf8"
 );
 
-// Write clean cache headers for static unityweb/js files
+// index.html must never be stale; versioned Build/* assets can be cached immutably
 fs.writeFileSync(
   path.join(distDir, "_headers"),
-  `/Build/*\n  Cache-Control: public, max-age=31536000, immutable\n`,
+  `/\n  Cache-Control: no-cache, must-revalidate\n\n/index.html\n  Cache-Control: no-cache, must-revalidate\n\n/Build/*\n  Cache-Control: public, max-age=31536000, immutable\n`,
   "utf8"
 );
 
-console.log("Prepared cloudflare-web/dist successfully.");
+console.log(`Prepared cloudflare-web/dist successfully (buildHash=${buildHash}).`);
 for (const [urlPath, info] of Object.entries(chunkManifest)) {
   console.log(`  Chunked ${urlPath} (${(info.totalSize / (1024 * 1024)).toFixed(2)} MiB) -> ${info.parts.length} parts`);
 }
