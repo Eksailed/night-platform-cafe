@@ -44,6 +44,8 @@ namespace NightPlatform.Core
         public List<string> storyRewardIds = new List<string>();
         public List<string> discoveredRecipeIds = new List<string>();
         public List<StringIntPair> characterStoryStages = new List<StringIntPair>();
+        public List<StringIntPair> ingredientStocks = new List<StringIntPair>();
+        public bool hasInitializedStocks = false;
         public string selectedVinylId = DefaultVinylId;
         public SaveSettings settings = new SaveSettings();
 
@@ -85,6 +87,7 @@ namespace NightPlatform.Core
             storyRewardIds ??= new List<string>();
             discoveredRecipeIds ??= new List<string>();
             characterStoryStages ??= new List<StringIntPair>();
+            ingredientStocks ??= new List<StringIntPair>();
 
             if (string.IsNullOrEmpty(selectedVinylId))
             {
@@ -133,6 +136,46 @@ namespace NightPlatform.Core
                 if (!string.IsNullOrEmpty(kvp.Key))
                 {
                     characterStoryStages.Add(new StringIntPair(kvp.Key, Mathf.Max(0, kvp.Value)));
+                }
+            }
+        }
+
+        public Dictionary<string, int> GetIngredientStocksDictionary()
+        {
+            var result = new Dictionary<string, int>(StringComparer.Ordinal);
+            if (ingredientStocks == null)
+            {
+                return result;
+            }
+
+            for (int i = 0; i < ingredientStocks.Count; i++)
+            {
+                var pair = ingredientStocks[i];
+                if (!string.IsNullOrEmpty(pair.key))
+                {
+                    result[pair.key] = Mathf.Max(0, pair.value);
+                }
+            }
+
+            return result;
+        }
+
+        public void SetIngredientStocks(IDictionary<string, int> stocks)
+        {
+            ingredientStocks ??= new List<StringIntPair>();
+            ingredientStocks.Clear();
+            hasInitializedStocks = true;
+
+            if (stocks == null)
+            {
+                return;
+            }
+
+            foreach (var kvp in stocks)
+            {
+                if (!string.IsNullOrEmpty(kvp.Key))
+                {
+                    ingredientStocks.Add(new StringIntPair(kvp.Key, Mathf.Max(0, kvp.Value)));
                 }
             }
         }

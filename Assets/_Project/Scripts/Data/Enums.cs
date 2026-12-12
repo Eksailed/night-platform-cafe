@@ -53,4 +53,19 @@ namespace NightPlatform.Data
         RushHour = 2,
         QuietSnowfall = 3
     }
+
+    public enum GrindSetting
+    {
+        Coarse = 0,
+        Medium = 1,
+        Fine = 2
+    }
+
+    public enum LatteArtPattern
+    {
+        None = 0,
+        Heart = 1,
+        Leaf = 2,
+        Tulip = 3
+    }
 }
